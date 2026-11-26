@@ -188,12 +188,12 @@ export function WorkoutView({
                   </div>
                   <div className="clean-list-right">
                     <span className="clean-list-meta tabular-nums">
-                      {ex.targetSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')} ·{' '}
+                      {ex.targetSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                       {ex.isBodyweight
-                        ? 'BW'
+                        ? ' · BW'
                         : suggestedKg !== null
-                        ? `${formatWeight(suggestedKg)} kg`
-                        : '—'}
+                        ? ` · ${formatWeight(suggestedKg)} kg`
+                        : ''}
                     </span>
                     {status?.state === 'level_up' && (
                       <span className="badge badge-a">+2 kg</span>

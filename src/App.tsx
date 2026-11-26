@@ -42,9 +42,10 @@ function loadJSON<T>(key: string, fallback: T): T {
 
 export function App() {
   const [tab, setTab] = useState<NavTab>('workout');
-  const [entries, setEntries] = useState<WorkoutLogEntry[]>(() =>
-    loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES),
-  );
+  const [entries, setEntries] = useState<WorkoutLogEntry[]>(() => {
+    const loaded = loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES);
+    return loaded.filter((e) => !e.id.startsWith('seed-'));
+  });
   const [settings, setSettings] = useState<AppSettings>(() =>
     loadJSON<AppSettings>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS),
   );

@@ -294,7 +294,14 @@ export function HistoryView({
       </section>
 
       {/* Clean Mobile-Friendly Session Cards */}
-      {groupedSessions.map((group) => {
+      {groupedSessions.length === 0 ? (
+        <section className="card">
+          <p className="section-desc" style={{ margin: 0 }}>
+            No workouts logged yet — finish a session on the Train tab to see your log and Double Progression here.
+          </p>
+        </section>
+      ) : (
+        groupedSessions.map((group) => {
         const isPlannedGroup = group.items.every(isPlannedEntry);
         const totalVol = group.items.reduce(
           (sum, item) => sum + (isPlannedEntry(item) ? 0 : getEntryTotalLoad(item)),
@@ -366,7 +373,8 @@ export function HistoryView({
             </div>
           </section>
         );
-      })}
+      })
+      )}
 
       {/* Google Sheets Sync Dialog */}
       <ModalDialog
@@ -468,11 +476,11 @@ export function HistoryView({
               onClick={() => {
                 onResetToSeed();
                 setShowSyncDialog(false);
-                onShowToast('Restored original Google Sheet data.');
+                onShowToast('Cleared local workout log.');
               }}
             >
               <RotateCcw size={14} />
-              <span>Reset to Sheet Data</span>
+              <span>Clear Local Log</span>
             </button>
           </div>
         </div>
