@@ -108,7 +108,7 @@ export function HealthSyncDialog({
       open={open}
       onClose={onClose}
       title="Google Health Sync"
-      subtitle="Sync runs, steps, sleep, resting HR, and weight directly in your browser."
+      subtitle="Sync runs, vitals, and finished workouts with Google Health."
       maxWidth="md"
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -196,6 +196,7 @@ export function HealthSyncDialog({
           </div>
           <div>
             <strong>3. Scopes:</strong> Add <code>googlehealth.activity_and_fitness.readonly</code>,{' '}
+            <code>googlehealth.activity_and_fitness.writeonly</code>,{' '}
             <code>googlehealth.sleep.readonly</code>, and{' '}
             <code>googlehealth.health_metrics_and_measurements.readonly</code>.
           </div>

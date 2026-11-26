@@ -1,9 +1,10 @@
-import { HealthActivity, HealthSnapshot } from '../types';
+import { HealthActivity, HealthSnapshot, WorkoutLogEntry } from '../types';
 
 const STORAGE_CLIENT_ID_KEY = 'fb_workout_gh_client_id_v1';
 const HEALTH_API_BASE = 'https://health.googleapis.com/v4/users/me/dataTypes';
 const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
+  'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly',
   'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
   'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
 ];
@@ -555,4 +556,53 @@ export function getRecentRunHint(snapshot: HealthSnapshot | null): string | null
   const when = latest.date === today ? 'today' : 'yesterday';
   const dist = latest.distanceKm ? `${latest.distanceKm} km ` : `${latest.durationMin}m `;
   return `${latest.name}: ${dist}${when}`.trim();
+}
+
+export async function writeWorkoutToGoogleHealth(
+  accessToken: string,
+  params: {
+    sessionName: string;
+    startedAt: number;
+    endedAt: number;
+    entries: WorkoutLogEntry[];
+    expressMode?: boolean;
+  },
+): Promise<void> {
+  const startMs = params.startedAt;
+  const endMs = Math.max(params.endedAt, startMs + 60_000);
+  const utcOffsetSec = (ms: number) => `${-new Date(ms).getTimezoneOffset() * 60}s`;
+
+  const exerciseLines = params.entries.map((entry) => {
+    const reps = entry.sets.filter((v): v is number => v !== null).join('/');
+    const loadLabel = entry.weightKg > 0 ? `${entry.weightKg} kg` : 'BW';
+    return `${entry.exercise}: ${reps} @ ${loadLabel}`;
+  });
+
+  const totalVolume = params.entries.reduce((sum, entry) => {
+    const reps = entry.sets.reduce<number>((s, v) => s + (v ?? 0), 0);
+    return sum + reps * entry.weightKg;
+  }, 0);
+
+  const summarySuffix = totalVolume > 0 ? ` | Volume: ${Math.round(totalVolume).toLocaleString('en-US')} kg` : '';
+  const notes = `${exerciseLines.join('; ')}${summarySuffix}`.slice(0, 950);
+  const displayName = params.expressMode
+    ? `Full-Body ${params.sessionName} (Express)`
+    : `Full-Body ${params.sessionName}`;
+
+  await healthFetch(accessToken, 'exercise/dataPoints', {
+    method: 'POST',
+    body: JSON.stringify({
+      exercise: {
+        interval: {
+          startTime: new Date(startMs).toISOString(),
+          startUtcOffset: utcOffsetSec(startMs),
+          endTime: new Date(endMs).toISOString(),
+          endUtcOffset: utcOffsetSec(endMs),
+        },
+        exerciseType: 'STRENGTH_TRAINING',
+        displayName,
+        notes,
+      },
+    }),
+  });
 }

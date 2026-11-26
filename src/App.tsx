@@ -22,6 +22,7 @@ import {
   loadSavedGoogleClientId,
   requestGoogleHealthToken,
   saveGoogleClientId,
+  writeWorkoutToGoogleHealth,
 } from './utils/healthSync';
 import { computeProgressionForExercise, todayISO } from './utils/progression';
 
@@ -192,22 +193,52 @@ export function App() {
     [syncWithAccessToken],
   );
 
+  const ensureHealthAccessToken = useCallback(async (): Promise<string> => {
+    if (healthToken && healthToken.expiresAt - Date.now() > 60_000) {
+      return healthToken.accessToken;
+    }
+    const token = await requestGoogleHealthToken(healthClientId);
+    setHealthToken(token);
+    return token.accessToken;
+  }, [healthToken, healthClientId]);
+
   const handleSyncNow = useCallback(async () => {
     setIsSyncingHealth(true);
     try {
-      if (healthToken && healthToken.expiresAt - Date.now() > 60_000) {
-        await syncWithAccessToken(healthToken.accessToken);
-      } else {
-        const token = await requestGoogleHealthToken(healthClientId);
-        setHealthToken(token);
-        await syncWithAccessToken(token.accessToken);
-      }
+      const token = await ensureHealthAccessToken();
+      await syncWithAccessToken(token);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Google Health sync failed');
     } finally {
       setIsSyncingHealth(false);
     }
-  }, [healthToken, healthClientId, syncWithAccessToken, showToast]);
+  }, [ensureHealthAccessToken, syncWithAccessToken, showToast]);
+
+  const handleWriteWorkoutToHealth = useCallback(
+    async (params: {
+      sessionName: string;
+      startedAt: number;
+      endedAt: number;
+      entries: WorkoutLogEntry[];
+      expressMode?: boolean;
+    }) => {
+      setIsSyncingHealth(true);
+      try {
+        const token = await ensureHealthAccessToken();
+        await writeWorkoutToGoogleHealth(token, params);
+        showToast('Logged workout to Google Health!');
+        const { snapshot } = await fetchGoogleHealthSnapshotBrowser(token);
+        setHealthData(snapshot);
+      } catch (err) {
+        showToast(
+          err instanceof Error ? `Google Health write failed: ${err.message}` : 'Google Health write failed',
+        );
+      } finally {
+        setIsSyncingHealth(false);
+      }
+    },
+    [ensureHealthAccessToken, showToast],
+  );
 
   const handleDisconnectHealth = useCallback(() => {
     setHealthToken(null);
@@ -368,7 +399,9 @@ export function App() {
             settings={settings}
             elapsedSeconds={elapsedSeconds}
             healthData={healthData}
+            healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onSyncWorkoutToHealth={handleWriteWorkoutToHealth}
             onStartWorkout={handleStartWorkout}
             onUpdateDraft={(updater) =>
               setActiveDraft((prev) => (prev ? updater(prev) : prev))
@@ -398,7 +431,18 @@ export function App() {
             settings={settings}
             healthData={healthData}
             healthConnected={tokenValid}
+            healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onPushSessionToHealth={async (date, sessionName, items) => {
+              const startMs = Date.parse(`${date}T12:00:00`);
+              const safeStart = Number.isFinite(startMs) ? startMs : Date.now() - 30 * 60_000;
+              await handleWriteWorkoutToHealth({
+                sessionName,
+                startedAt: safeStart,
+                endedAt: safeStart + 35 * 60_000,
+                entries: items,
+              });
+            }}
             onUpdateEntry={(updated) =>
               setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
             }

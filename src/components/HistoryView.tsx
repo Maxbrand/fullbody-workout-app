@@ -29,7 +29,13 @@ interface HistoryViewProps {
   settings: AppSettings;
   healthData: HealthSnapshot | null;
   healthConnected: boolean;
+  healthConfigured?: boolean;
   onOpenHealthSync: () => void;
+  onPushSessionToHealth?: (
+    date: string,
+    sessionName: string,
+    items: WorkoutLogEntry[],
+  ) => Promise<void>;
   onUpdateEntry: (updated: WorkoutLogEntry) => void;
   onDeleteEntry: (entryId: string) => void;
   onImportEntries: (imported: WorkoutLogEntry[], replaceAll: boolean) => void;
@@ -43,7 +49,9 @@ export function HistoryView({
   settings,
   healthData,
   healthConnected,
+  healthConfigured = false,
   onOpenHealthSync,
+  onPushSessionToHealth,
   onUpdateEntry,
   onDeleteEntry,
   onImportEntries,
@@ -324,9 +332,23 @@ export function HistoryView({
               </div>
 
               {!isPlannedGroup && (
-                <span className="quiet-meta tabular-nums">
-                  {Math.round(totalVol).toLocaleString('en-US')} kg
-                </span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  {healthConfigured && onPushSessionToHealth && (
+                    <button
+                      type="button"
+                      className="chip-btn"
+                      onClick={() =>
+                        void onPushSessionToHealth(group.date, group.session, group.items)
+                      }
+                    >
+                      <Activity size={11} />
+                      <span>Sync to Health</span>
+                    </button>
+                  )}
+                  <span className="quiet-meta tabular-nums">
+                    {Math.round(totalVol).toLocaleString('en-US')} kg
+                  </span>
+                </div>
               )}
             </div>
 

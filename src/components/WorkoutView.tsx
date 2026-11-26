@@ -43,7 +43,15 @@ interface WorkoutViewProps {
   settings: AppSettings;
   elapsedSeconds: number;
   healthData?: HealthSnapshot | null;
+  healthConfigured?: boolean;
   onOpenHealthSync?: () => void;
+  onSyncWorkoutToHealth?: (meta: {
+    sessionName: string;
+    startedAt: number;
+    endedAt: number;
+    entries: WorkoutLogEntry[];
+    expressMode: boolean;
+  }) => Promise<void>;
   onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
   onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
   onDiscardDraft: () => void;
@@ -67,7 +75,9 @@ export function WorkoutView({
   settings,
   elapsedSeconds,
   healthData = null,
+  healthConfigured = false,
   onOpenHealthSync,
+  onSyncWorkoutToHealth,
   onStartWorkout,
   onUpdateDraft,
   onDiscardDraft,
@@ -84,6 +94,7 @@ export function WorkoutView({
   const [infoExercise, setInfoExercise] = useState<ExerciseDefinition | null>(null);
   const [showFinishDialog, setShowFinishDialog] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+  const [syncToHealth, setSyncToHealth] = useState(true);
 
   const sessionDef = SESSIONS[selectedSession];
 
@@ -723,6 +734,13 @@ export function WorkoutView({
               disabled={previewEntries.length === 0}
               onClick={async () => {
                 const tsv = entriesToTSV(previewEntries, settings.decimalFormat);
+                const healthPayload = {
+                  sessionName: activeSession.name,
+                  startedAt: activeDraft.startedAt,
+                  endedAt: Date.now(),
+                  entries: previewEntries,
+                  expressMode: activeDraft.expressMode,
+                };
                 try {
                   await navigator.clipboard.writeText(tsv);
                   onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
@@ -731,6 +749,9 @@ export function WorkoutView({
                 } catch {
                   onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
                   setShowFinishDialog(false);
+                }
+                if (healthConfigured && syncToHealth && onSyncWorkoutToHealth) {
+                  void onSyncWorkoutToHealth(healthPayload);
                 }
               }}
             >
@@ -742,8 +763,18 @@ export function WorkoutView({
               className={`btn btn-primary ${activeDraft.sessionId === 'B' ? 'is-session-b' : ''}`}
               disabled={previewEntries.length === 0}
               onClick={() => {
+                const healthPayload = {
+                  sessionName: activeSession.name,
+                  startedAt: activeDraft.startedAt,
+                  endedAt: Date.now(),
+                  entries: previewEntries,
+                  expressMode: activeDraft.expressMode,
+                };
                 onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
                 setShowFinishDialog(false);
+                if (healthConfigured && syncToHealth && onSyncWorkoutToHealth) {
+                  void onSyncWorkoutToHealth(healthPayload);
+                }
               }}
             >
               <Check size={15} />
@@ -787,6 +818,18 @@ export function WorkoutView({
                 );
               })}
             </div>
+
+            {healthConfigured && (
+              <label className="inline-switch">
+                <input
+                  type="checkbox"
+                  className="switch-input"
+                  checked={syncToHealth}
+                  onChange={(e) => setSyncToHealth(e.target.checked)}
+                />
+                <span>Also log workout to Google Health</span>
+              </label>
+            )}
           </div>
         )}
       </ModalDialog>
