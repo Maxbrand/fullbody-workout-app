@@ -1,0 +1,8 @@
+node_modules
+dist
+.firebase
+firebase-debug.log*
+tsconfig.tsbuildinfo
+.env.local
+.google-health.local.json
+.DS_Store

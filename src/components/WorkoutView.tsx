@@ -1,0 +1,900 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  Activity,
+  AlertCircle,
+  ArrowRight,
+  Award,
+  Check,
+  ChevronDown,
+  Clock,
+  Copy,
+  HelpCircle,
+  Play,
+  Trash2,
+} from 'lucide-react';
+import { SESSIONS } from '../data/sheetData';
+import {
+  ActiveExerciseDraft,
+  ActiveWorkoutDraft,
+  AppSettings,
+  ExerciseDefinition,
+  GroupingType,
+  HealthSnapshot,
+  ProgressionStatus,
+  SessionId,
+  WorkoutLogEntry,
+} from '../types';
+import { formatDurationMinutes, getRecentRunHint } from '../utils/healthSync';
+import {
+  checkLiveSetCeilingReached,
+  computeProgressionForExercise,
+  formatWeight,
+  getPlannedEntriesForDate,
+  getRecommendedNextSession,
+  isPlannedEntry,
+} from '../utils/progression';
+import { entriesToTSV } from '../utils/sheetsSync';
+import { CarryTimer } from './CarryTimer';
+import { ModalDialog } from './ModalDialog';
+
+interface WorkoutViewProps {
+  entries: WorkoutLogEntry[];
+  activeDraft: ActiveWorkoutDraft | null;
+  settings: AppSettings;
+  elapsedSeconds: number;
+  healthData?: HealthSnapshot | null;
+  onOpenHealthSync?: () => void;
+  onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
+  onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
+  onDiscardDraft: () => void;
+  onCompleteWorkout: (savedEntries: WorkoutLogEntry[], resumedPlannedDate?: string) => void;
+  onStartRestTimer: (seconds: number, label: string) => void;
+  onShowToast: (msg: string) => void;
+}
+
+const GROUPINGS: GroupingType[] = ['Superset 1', 'Superset 2', 'Finisher'];
+const RPE_OPTIONS = [7, 7.5, 8, 8.5, 9, 9.5, 10];
+
+function formatElapsed(totalSeconds: number): string {
+  const m = Math.floor(totalSeconds / 60);
+  const s = totalSeconds % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export function WorkoutView({
+  entries,
+  activeDraft,
+  settings,
+  elapsedSeconds,
+  healthData = null,
+  onOpenHealthSync,
+  onStartWorkout,
+  onUpdateDraft,
+  onDiscardDraft,
+  onCompleteWorkout,
+  onStartRestTimer,
+  onShowToast,
+}: WorkoutViewProps) {
+  const recommendation = useMemo(() => getRecommendedNextSession(entries), [entries]);
+  const plannedBatch = useMemo(() => getPlannedEntriesForDate(entries), [entries]);
+
+  const [selectedSession, setSelectedSession] = useState<SessionId>(recommendation.sessionId);
+  const [expressMode, setExpressMode] = useState(false);
+  const [activeBlock, setActiveBlock] = useState<GroupingType>('Superset 1');
+  const [infoExercise, setInfoExercise] = useState<ExerciseDefinition | null>(null);
+  const [showFinishDialog, setShowFinishDialog] = useState(false);
+  const [showDiscardDialog, setShowDiscardDialog] = useState(false);
+
+  const sessionDef = SESSIONS[selectedSession];
+
+  const progressionMap = useMemo(() => {
+    const map: Record<string, ProgressionStatus> = {};
+    for (const ex of [...SESSIONS.A.exercises, ...SESSIONS.B.exercises]) {
+      map[ex.id] = computeProgressionForExercise(ex, entries);
+    }
+    return map;
+  }, [entries]);
+
+  useEffect(() => {
+    if (activeDraft) {
+      setActiveBlock('Superset 1');
+    }
+  }, [activeDraft?.startedAt]);
+
+  // Launchpad (Pre-Workout)
+  if (!activeDraft) {
+    const visibleExercises = expressMode
+      ? sessionDef.exercises.filter((e) => e.grouping !== 'Finisher')
+      : sessionDef.exercises;
+
+    const runHint = getRecentRunHint(healthData);
+    const readinessParts: string[] = [];
+    if (healthData?.sleepLastMin) {
+      readinessParts.push(`Sleep ${formatDurationMinutes(healthData.sleepLastMin)}`);
+    }
+    if (healthData?.restingHrBpm) {
+      readinessParts.push(`RHR ${healthData.restingHrBpm} bpm`);
+    }
+    if (runHint) {
+      readinessParts.push(runHint);
+    } else if (healthData?.stepsToday !== null && healthData?.stepsToday !== undefined) {
+      readinessParts.push(`${healthData.stepsToday.toLocaleString('en-US')} steps`);
+    }
+
+    return (
+      <div className="stack-gap">
+        {healthData && readinessParts.length > 0 && (
+          <button
+            type="button"
+            className="health-pill-bar"
+            onClick={onOpenHealthSync}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+              <Activity size={14} style={{ color: 'var(--session-a)', flexShrink: 0 }} />
+              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {readinessParts.join(' · ')}
+              </span>
+            </span>
+            {healthData.source === 'sample' && (
+              <span className="badge badge-amber" style={{ flexShrink: 0 }}>
+                Sample
+              </span>
+            )}
+          </button>
+        )}
+
+        <section className="card stack-gap">
+          <div className="segmented-control" role="radiogroup" aria-label="Choose workout session">
+            {(['A', 'B'] as SessionId[]).map((id) => {
+              const isSelected = selectedSession === id;
+              const isRec = recommendation.sessionId === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  className={`segmented-btn ${isSelected ? `is-active-${id.toLowerCase()}` : ''}`}
+                  onClick={() => setSelectedSession(id)}
+                >
+                  <span>Session {id}</span>
+                  {isRec && <span className="rec-dot" title="Recommended next" aria-label="Recommended" />}
+                </button>
+              );
+            })}
+          </div>
+
+          <div>
+            <h2 className="section-title">{sessionDef.name}</h2>
+            <p className="section-desc">
+              {sessionDef.focus} · {expressMode ? '~20 min Express' : sessionDef.duration}
+            </p>
+          </div>
+
+          <div className="clean-list">
+            {visibleExercises.map((ex) => {
+              const status = progressionMap[ex.id];
+              const suggestedKg = status?.recommendedWeightKg;
+              return (
+                <button
+                  key={ex.id}
+                  type="button"
+                  className="clean-list-row"
+                  onClick={() => setInfoExercise(ex)}
+                >
+                  <div className="clean-list-left">
+                    <span className="clean-list-title">{ex.name}</span>
+                    <span className="clean-list-sub">{ex.grouping}</span>
+                  </div>
+                  <div className="clean-list-right">
+                    <span className="clean-list-meta tabular-nums">
+                      {ex.targetSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')} ·{' '}
+                      {ex.isBodyweight
+                        ? 'BW'
+                        : suggestedKg !== null
+                        ? `${formatWeight(suggestedKg)} kg`
+                        : '—'}
+                    </span>
+                    {status?.state === 'level_up' && (
+                      <span className="badge badge-a">+2 kg</span>
+                    )}
+                    {status?.state === 'close' && (
+                      <span className="badge badge-amber">1 rep away</span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          <label className="inline-switch">
+            <input
+              type="checkbox"
+              className="switch-input"
+              checked={expressMode}
+              onChange={(e) => setExpressMode(e.target.checked)}
+            />
+            <span>20-min Express (skip finisher)</span>
+          </label>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <button
+              type="button"
+              className={`btn btn-primary btn-lg btn-full ${
+                selectedSession === 'B' ? 'is-session-b' : ''
+              }`}
+              onClick={() => onStartWorkout(selectedSession, expressMode)}
+            >
+              <Play size={17} />
+              <span>Start {sessionDef.name}</span>
+            </button>
+
+            {plannedBatch && (
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm btn-full"
+                onClick={() =>
+                  onStartWorkout(plannedBatch.sessionId, expressMode, plannedBatch.date)
+                }
+              >
+                Resume planned {plannedBatch.date} session
+              </button>
+            )}
+          </div>
+        </section>
+
+        <ExerciseInfoDialog
+          exercise={infoExercise}
+          progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
+          entries={entries}
+          onClose={() => setInfoExercise(null)}
+        />
+      </div>
+    );
+  }
+
+  // Active Workout Mode (Block-by-Block Focus)
+  const activeSession = SESSIONS[activeDraft.sessionId];
+  const availableBlocks = GROUPINGS.filter((grp) =>
+    activeDraft.expressMode && grp === 'Finisher'
+      ? false
+      : activeSession.exercises.some((e) => e.grouping === grp),
+  );
+  const currentBlock: GroupingType = availableBlocks.includes(activeBlock)
+    ? activeBlock
+    : availableBlocks[0];
+  const currentBlockIdx = availableBlocks.indexOf(currentBlock);
+  const nextBlock =
+    currentBlockIdx >= 0 && currentBlockIdx < availableBlocks.length - 1
+      ? availableBlocks[currentBlockIdx + 1]
+      : null;
+
+  const activeExercises = activeDraft.expressMode
+    ? activeSession.exercises.filter((e) => e.grouping !== 'Finisher')
+    : activeSession.exercises;
+  const blockExercises = activeExercises.filter((e) => e.grouping === currentBlock);
+
+  const totalSetsCount = activeExercises.reduce(
+    (sum, ex) => sum + (activeDraft.exercises[ex.id]?.skipped ? 0 : ex.targetSets),
+    0,
+  );
+  const completedSetsCount = activeExercises.reduce((sum, ex) => {
+    const d = activeDraft.exercises[ex.id];
+    if (!d || d.skipped) return sum;
+    return sum + d.completedSets.slice(0, ex.targetSets).filter(Boolean).length;
+  }, 0);
+
+  const updateExerciseDraft = (
+    exerciseId: string,
+    updater: (ex: ActiveExerciseDraft) => ActiveExerciseDraft,
+  ) => {
+    onUpdateDraft((prev) => ({
+      ...prev,
+      exercises: {
+        ...prev.exercises,
+        [exerciseId]: updater(prev.exercises[exerciseId]),
+      },
+    }));
+  };
+
+  const handleToggleSetComplete = (exDef: ExerciseDefinition, setIdx: number) => {
+    const draftEx = activeDraft.exercises[exDef.id];
+    if (!draftEx) return;
+    const willComplete = !draftEx.completedSets[setIdx];
+
+    updateExerciseDraft(exDef.id, (cur) => {
+      const nextCompleted = [...cur.completedSets] as [boolean, boolean, boolean];
+      nextCompleted[setIdx] = willComplete;
+
+      const nextSets = [...cur.sets] as [number | null, number | null, number | null];
+      if (willComplete && nextSets[setIdx] === null) {
+        nextSets[setIdx] = exDef.minReps ?? 8;
+      }
+
+      return {
+        ...cur,
+        completedSets: nextCompleted,
+        sets: nextSets,
+      };
+    });
+
+    if (willComplete) {
+      const restSec = exDef.restSeconds || settings.defaultRestSeconds;
+      onStartRestTimer(restSec, `${exDef.name} · Set ${setIdx + 1}`);
+    }
+  };
+
+  const handleStepReps = (exDef: ExerciseDefinition, setIdx: number, delta: number) => {
+    updateExerciseDraft(exDef.id, (cur) => {
+      const nextSets = [...cur.sets] as [number | null, number | null, number | null];
+      const base = nextSets[setIdx] ?? exDef.minReps ?? 8;
+      nextSets[setIdx] = Math.max(0, base + delta);
+      return { ...cur, sets: nextSets };
+    });
+  };
+
+  const handleDirectRepInput = (exerciseId: string, setIdx: number, raw: string) => {
+    const parsed = raw.trim() === '' ? null : Math.max(0, Math.round(Number(raw)));
+    updateExerciseDraft(exerciseId, (cur) => {
+      const nextSets = [...cur.sets] as [number | null, number | null, number | null];
+      nextSets[setIdx] = Number.isFinite(parsed as number) ? parsed : null;
+      return { ...cur, sets: nextSets };
+    });
+  };
+
+  const handleBuildSaveEntries = (): WorkoutLogEntry[] => {
+    const out: WorkoutLogEntry[] = [];
+    for (const exDef of activeExercises) {
+      const d = activeDraft.exercises[exDef.id];
+      if (!d || d.skipped) continue;
+      const hasAnySet = d.sets.slice(0, exDef.targetSets).some((v) => v !== null && v > 0);
+      if (!hasAnySet) continue;
+
+      const cleanSets: [number | null, number | null, number | null] = [
+        d.sets[0] ?? null,
+        d.sets[1] ?? null,
+        exDef.targetSets >= 3 ? d.sets[2] ?? null : null,
+      ];
+
+      let autoNote = d.notes.trim();
+      if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets) && !exDef.isBodyweight) {
+        autoNote = `Hit ${exDef.targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
+          d.weightKg + 2,
+        )} kg next session.`;
+      }
+
+      out.push({
+        id: `log-${activeDraft.date}-${activeDraft.sessionId}-${exDef.id}-${Date.now()}`,
+        date: activeDraft.date,
+        session: activeDraft.sessionId === 'A' ? 'Session A' : 'Session B',
+        grouping: exDef.grouping,
+        exerciseId: exDef.id,
+        exercise: exDef.name,
+        targetSets: exDef.targetSets,
+        sets: cleanSets,
+        weightKg: exDef.isBodyweight ? 0 : d.weightKg,
+        rpe: d.rpe,
+        notes: autoNote,
+        isPlanned: false,
+      });
+    }
+    return out;
+  };
+
+  const previewEntries = handleBuildSaveEntries();
+  const previewVolume = previewEntries.reduce((sum, e) => {
+    const reps = e.sets.reduce<number>((s, v) => s + (v ?? 0), 0);
+    return sum + reps * e.weightKg;
+  }, 0);
+
+  return (
+    <div className="stack-gap">
+      {/* Minimal Active Top Bar */}
+      <div className="active-header-bar">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span className={`badge ${activeDraft.sessionId === 'A' ? 'badge-a' : 'badge-b'}`}>
+            {activeSession.name}
+          </span>
+          <span className="quiet-meta tabular-nums">
+            <Clock size={13} /> {formatElapsed(elapsedSeconds)}
+          </span>
+          <span className="quiet-meta tabular-nums">
+            Sets {completedSetsCount}/{totalSetsCount}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: 6 }}>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setShowDiscardDialog(true)}
+            aria-label="Cancel workout"
+          >
+            <Trash2 size={14} />
+            <span>Cancel</span>
+          </button>
+          <button
+            type="button"
+            className={`btn btn-primary btn-sm ${
+              activeDraft.sessionId === 'B' ? 'is-session-b' : ''
+            }`}
+            onClick={() => setShowFinishDialog(true)}
+          >
+            <Check size={14} />
+            <span>Finish</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Block Step Pills */}
+      <div className="block-tabs" role="tablist" aria-label="Workout blocks">
+        {availableBlocks.map((grp) => {
+          const grpExercises = activeExercises.filter((e) => e.grouping === grp);
+          const grpTotal = grpExercises.reduce(
+            (s, e) => s + (activeDraft.exercises[e.id]?.skipped ? 0 : e.targetSets),
+            0,
+          );
+          const grpDone = grpExercises.reduce((s, e) => {
+            const d = activeDraft.exercises[e.id];
+            if (!d || d.skipped) return s;
+            return s + d.completedSets.slice(0, e.targetSets).filter(Boolean).length;
+          }, 0);
+          const isComplete = grpTotal > 0 && grpDone === grpTotal;
+
+          return (
+            <button
+              key={grp}
+              type="button"
+              role="tab"
+              aria-selected={currentBlock === grp}
+              className={`block-tab-btn ${currentBlock === grp ? 'is-active' : ''}`}
+              onClick={() => setActiveBlock(grp)}
+            >
+              <span>{grp}</span>
+              <span className="block-tab-count tabular-nums">
+                {isComplete ? <Check size={12} /> : `${grpDone}/${grpTotal}`}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="block-hint">
+        {blockExercises.length > 1
+          ? `Alternating superset · Rest 45–60s between exercises`
+          : `Optional finisher · ${blockExercises[0]?.restLabel ?? 'Rest 60s'}`}
+      </p>
+
+      {/* Active Block Exercises (2 cards at most) */}
+      {blockExercises.map((exDef) => {
+        const draftEx = activeDraft.exercises[exDef.id];
+        if (!draftEx) return null;
+
+        const status = progressionMap[exDef.id];
+        const doneSets = draftEx.completedSets.slice(0, exDef.targetSets).filter(Boolean).length;
+        const allDone = doneSets === exDef.targetSets;
+        const hitCeilingLive = checkLiveSetCeilingReached(exDef, draftEx.sets);
+
+        return (
+          <article
+            key={exDef.id}
+            className={`exercise-card ${allDone ? 'is-complete' : ''} ${
+              hitCeilingLive ? 'is-ceiling-celebration' : ''
+            }`}
+          >
+            <div className="exercise-head">
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <h3 className="exercise-name">{exDef.name}</h3>
+                  <button
+                    type="button"
+                    className="subtle-icon-btn"
+                    onClick={() => setInfoExercise(exDef)}
+                    aria-label={`Info and history for ${exDef.name}`}
+                  >
+                    <HelpCircle size={15} />
+                  </button>
+                </div>
+                <p className="exercise-sub">
+                  {exDef.repRangeLabel}
+                  {status?.lastSets.length
+                    ? ` · Last ${status.lastSets.join('/')}${
+                        status.lastWeightKg ? ` @ ${formatWeight(status.lastWeightKg)} kg` : ''
+                      }`
+                    : ''}
+                </p>
+                {hitCeilingLive && (
+                  <span className="badge badge-a" style={{ marginTop: 6 }}>
+                    <Award size={11} /> Ceiling hit — +{formatWeight(draftEx.weightKg + 2)} kg next!
+                  </span>
+                )}
+              </div>
+
+              {exDef.isBodyweight ? (
+                <span className="badge badge-neutral">BW</span>
+              ) : (
+                <div className="weight-stepper" aria-label={`Weight for ${exDef.name}`}>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="Decrease weight by 2 kg"
+                    onClick={() =>
+                      updateExerciseDraft(exDef.id, (cur) => ({
+                        ...cur,
+                        weightKg: Math.max(0, cur.weightKg - 2),
+                      }))
+                    }
+                  >
+                    -
+                  </button>
+                  <span className="weight-value tabular-nums">
+                    {formatWeight(draftEx.weightKg)} kg
+                  </span>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="Increase weight by 2 kg"
+                    onClick={() =>
+                      updateExerciseDraft(exDef.id, (cur) => ({
+                        ...cur,
+                        weightKg: cur.weightKg + 2,
+                      }))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {exDef.isTimed && (
+              <CarryTimer
+                targetSeconds={35}
+                soundEnabled={settings.soundEnabled}
+                onLogSeconds={(sec) => {
+                  const nextUnchecked = draftEx.completedSets
+                    .slice(0, exDef.targetSets)
+                    .findIndex((c) => !c);
+                  const targetIdx = nextUnchecked === -1 ? 0 : nextUnchecked;
+                  updateExerciseDraft(exDef.id, (cur) => {
+                    const nextSets = [...cur.sets] as [
+                      number | null,
+                      number | null,
+                      number | null,
+                    ];
+                    const nextCompleted = [...cur.completedSets] as [boolean, boolean, boolean];
+                    nextSets[targetIdx] = sec;
+                    nextCompleted[targetIdx] = true;
+                    return { ...cur, sets: nextSets, completedSets: nextCompleted };
+                  });
+                  onStartRestTimer(exDef.restSeconds, `${exDef.name} · Set ${targetIdx + 1}`);
+                }}
+              />
+            )}
+
+            <div className="sets-list">
+              {Array.from({ length: exDef.targetSets }).map((_, setIdx) => {
+                const isChecked = draftEx.completedSets[setIdx];
+                const val = draftEx.sets[setIdx];
+                const stepAmount = exDef.isTimed ? 5 : 1;
+                return (
+                  <div key={setIdx} className={`set-row ${isChecked ? 'is-done' : ''}`}>
+                    <span className="set-label">Set {setIdx + 1}</span>
+                    <div className="rep-stepper">
+                      <button
+                        type="button"
+                        className="stepper-btn"
+                        aria-label={`Decrease set ${setIdx + 1}`}
+                        onClick={() => handleStepReps(exDef, setIdx, -stepAmount)}
+                      >
+                        -
+                      </button>
+                      <input
+                        type="number"
+                        inputMode="numeric"
+                        min={0}
+                        className="rep-input tabular-nums"
+                        aria-label={`Set ${setIdx + 1} ${exDef.isTimed ? 'seconds' : 'reps'}`}
+                        placeholder={exDef.minReps ? String(exDef.minReps) : '—'}
+                        value={val ?? ''}
+                        onChange={(e) => handleDirectRepInput(exDef.id, setIdx, e.target.value)}
+                      />
+                      <button
+                        type="button"
+                        className="stepper-btn"
+                        aria-label={`Increase set ${setIdx + 1}`}
+                        onClick={() => handleStepReps(exDef, setIdx, stepAmount)}
+                      >
+                        +
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      className={`set-check-btn ${isChecked ? 'is-checked' : ''}`}
+                      onClick={() => handleToggleSetComplete(exDef, setIdx)}
+                      aria-label={`Mark set ${setIdx + 1} complete`}
+                      aria-pressed={isChecked}
+                    >
+                      <Check size={17} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+
+            <details className="cue-details">
+              <summary>
+                <ChevronDown size={14} />
+                <span>Notes, RPE &amp; Form Cue</span>
+                {draftEx.rpe !== null && (
+                  <span className="badge badge-neutral" style={{ marginLeft: 'auto' }}>
+                    RPE {draftEx.rpe}
+                  </span>
+                )}
+              </summary>
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, paddingTop: 10 }}>
+                <div className="rpe-row">
+                  <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                    RPE
+                  </span>
+                  <div className="rpe-chips">
+                    {RPE_OPTIONS.map((rpeVal) => (
+                      <button
+                        key={rpeVal}
+                        type="button"
+                        className={`chip-btn ${draftEx.rpe === rpeVal ? 'is-active' : ''}`}
+                        onClick={() =>
+                          updateExerciseDraft(exDef.id, (cur) => ({
+                            ...cur,
+                            rpe: cur.rpe === rpeVal ? null : rpeVal,
+                          }))
+                        }
+                      >
+                        {rpeVal}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <input
+                  type="text"
+                  className="notes-input"
+                  placeholder="Optional note..."
+                  value={draftEx.notes}
+                  onChange={(e) =>
+                    updateExerciseDraft(exDef.id, (cur) => ({
+                      ...cur,
+                      notes: e.target.value,
+                    }))
+                  }
+                />
+
+                <p style={{ margin: 0 }}>{exDef.cue}</p>
+              </div>
+            </details>
+          </article>
+        );
+      })}
+
+      {/* Bottom Block Navigation */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10 }}>
+        {nextBlock ? (
+          <button
+            type="button"
+            className="btn btn-secondary btn-full"
+            onClick={() => setActiveBlock(nextBlock)}
+          >
+            <span>Next: {nextBlock}</span>
+            <ArrowRight size={16} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={`btn btn-primary btn-lg btn-full ${
+              activeDraft.sessionId === 'B' ? 'is-session-b' : ''
+            }`}
+            onClick={() => setShowFinishDialog(true)}
+          >
+            <Check size={17} />
+            <span>Finish &amp; Save {activeSession.name}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Finish Session Summary Dialog */}
+      <ModalDialog
+        open={showFinishDialog}
+        onClose={() => setShowFinishDialog(false)}
+        title={`Finish ${activeSession.name}`}
+        subtitle={`${activeDraft.date} · ${formatElapsed(elapsedSeconds)}`}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowFinishDialog(false)}
+            >
+              Keep Training
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              disabled={previewEntries.length === 0}
+              onClick={async () => {
+                const tsv = entriesToTSV(previewEntries, settings.decimalFormat);
+                try {
+                  await navigator.clipboard.writeText(tsv);
+                  onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
+                  setShowFinishDialog(false);
+                  onShowToast('Saved & copied TSV for Google Sheets!');
+                } catch {
+                  onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
+                  setShowFinishDialog(false);
+                }
+              }}
+            >
+              <Copy size={15} />
+              <span>Save &amp; Copy TSV</span>
+            </button>
+            <button
+              type="button"
+              className={`btn btn-primary ${activeDraft.sessionId === 'B' ? 'is-session-b' : ''}`}
+              disabled={previewEntries.length === 0}
+              onClick={() => {
+                onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
+                setShowFinishDialog(false);
+              }}
+            >
+              <Check size={15} />
+              <span>Save</span>
+            </button>
+          </>
+        }
+      >
+        {previewEntries.length === 0 ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--amber)' }}>
+            <AlertCircle size={18} />
+            <span>Log at least one set before saving.</span>
+          </div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div className="compact-stat-strip">
+              <div>
+                <span className="kpi-label">Exercises</span>
+                <strong className="tabular-nums">{previewEntries.length}</strong>
+              </div>
+              <div>
+                <span className="kpi-label">Sets</span>
+                <strong className="tabular-nums">{completedSetsCount}</strong>
+              </div>
+              <div>
+                <span className="kpi-label">Volume</span>
+                <strong className="tabular-nums">{Math.round(previewVolume)} kg</strong>
+              </div>
+            </div>
+
+            <div className="clean-list">
+              {previewEntries.map((entry) => {
+                const reps = entry.sets.filter((v): v is number => v !== null).join('/');
+                return (
+                  <div key={entry.id} className="clean-list-row is-static">
+                    <span className="clean-list-title">{entry.exercise}</span>
+                    <span className="clean-list-meta tabular-nums">
+                      {reps} · {entry.weightKg > 0 ? `${formatWeight(entry.weightKg)} kg` : 'BW'}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </ModalDialog>
+
+      {/* Discard Workout Confirmation Dialog */}
+      <ModalDialog
+        open={showDiscardDialog}
+        onClose={() => setShowDiscardDialog(false)}
+        title="Discard Workout?"
+        maxWidth="sm"
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn btn-secondary"
+              onClick={() => setShowDiscardDialog(false)}
+            >
+              Keep Going
+            </button>
+            <button
+              type="button"
+              className="btn btn-danger"
+              onClick={() => {
+                setShowDiscardDialog(false);
+                onDiscardDraft();
+              }}
+            >
+              Discard
+            </button>
+          </>
+        }
+      >
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
+          Sets logged in this active workout won&apos;t be saved.
+        </p>
+      </ModalDialog>
+
+      <ExerciseInfoDialog
+        exercise={infoExercise}
+        progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
+        entries={entries}
+        onClose={() => setInfoExercise(null)}
+      />
+    </div>
+  );
+}
+
+function ExerciseInfoDialog({
+  exercise,
+  progression,
+  entries,
+  onClose,
+}: {
+  exercise: ExerciseDefinition | null;
+  progression?: ProgressionStatus;
+  entries: WorkoutLogEntry[];
+  onClose: () => void;
+}) {
+  const pastLogs = useMemo(() => {
+    if (!exercise) return [];
+    return entries
+      .filter((e) => e.exerciseId === exercise.id && !isPlannedEntry(e))
+      .sort((a, b) => b.date.localeCompare(a.date))
+      .slice(0, 4);
+  }, [exercise, entries]);
+
+  return (
+    <ModalDialog
+      open={Boolean(exercise)}
+      onClose={onClose}
+      title={exercise?.name ?? 'Exercise'}
+      subtitle={exercise ? `${exercise.grouping} · ${exercise.targetSets} × ${exercise.repRangeLabel}` : undefined}
+    >
+      {exercise && (
+        <>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{exercise.cue}</p>
+
+          {progression && (
+            <div
+              style={{
+                padding: '10px 12px',
+                borderRadius: 'var(--radius-md)',
+                background: 'var(--surface-elevated)',
+                border: '1px solid var(--border)',
+                fontSize: 13,
+              }}
+            >
+              <strong>Progression:</strong> {progression.headline}
+            </div>
+          )}
+
+          {pastLogs.length > 0 && (
+            <div className="clean-list">
+              {pastLogs.map((log) => (
+                <div key={log.id} className="clean-list-row is-static">
+                  <span className="tabular-nums" style={{ fontSize: 13 }}>
+                    {log.date}
+                  </span>
+                  <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 600 }}>
+                    {log.sets.filter((v): v is number => v !== null).join('/')} ·{' '}
+                    {log.weightKg > 0 ? `${formatWeight(log.weightKg)} kg` : 'BW'}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+    </ModalDialog>
+  );
+}

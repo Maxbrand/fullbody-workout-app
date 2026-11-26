@@ -1,0 +1,483 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BookOpen, Dumbbell, History } from 'lucide-react';
+import { DEFAULT_SETTINGS, INITIAL_LOG_ENTRIES, SESSIONS } from './data/sheetData';
+import { HealthSyncDialog } from './components/HealthSyncDialog';
+import { HistoryView } from './components/HistoryView';
+import { PlanView } from './components/PlanView';
+import { RestTimerBar } from './components/RestTimerBar';
+import { WorkoutView } from './components/WorkoutView';
+import {
+  ActiveExerciseDraft,
+  ActiveWorkoutDraft,
+  AppSettings,
+  GoogleHealthStatus,
+  HealthSnapshot,
+  NavTab,
+  SessionId,
+  WorkoutLogEntry,
+} from './types';
+import { playTimerChime, triggerHapticFeedback } from './utils/audio';
+import {
+  fetchGoogleHealthSnapshotBrowser,
+  loadSavedGoogleClientId,
+  requestGoogleHealthToken,
+  saveGoogleClientId,
+} from './utils/healthSync';
+import { computeProgressionForExercise, todayISO } from './utils/progression';
+
+const STORAGE_ENTRIES_KEY = 'fb_workout_entries_v1';
+const STORAGE_SETTINGS_KEY = 'fb_workout_settings_v1';
+const STORAGE_DRAFT_KEY = 'fb_workout_active_draft_v1';
+const STORAGE_HEALTH_KEY = 'fb_workout_health_v1';
+
+function loadJSON<T>(key: string, fallback: T): T {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+export function App() {
+  const [tab, setTab] = useState<NavTab>('workout');
+  const [entries, setEntries] = useState<WorkoutLogEntry[]>(() =>
+    loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES),
+  );
+  const [settings, setSettings] = useState<AppSettings>(() =>
+    loadJSON<AppSettings>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS),
+  );
+  const [activeDraft, setActiveDraft] = useState<ActiveWorkoutDraft | null>(() =>
+    loadJSON<ActiveWorkoutDraft | null>(STORAGE_DRAFT_KEY, null),
+  );
+  const [healthData, setHealthData] = useState<HealthSnapshot | null>(() =>
+    loadJSON<HealthSnapshot | null>(STORAGE_HEALTH_KEY, null),
+  );
+  const [healthClientId, setHealthClientId] = useState<string>(() => loadSavedGoogleClientId());
+  const [healthToken, setHealthToken] = useState<{ accessToken: string; expiresAt: number } | null>(
+    null,
+  );
+  const [showHealthDialog, setShowHealthDialog] = useState(false);
+  const [isSyncingHealth, setIsSyncingHealth] = useState(false);
+
+  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [restTimer, setRestTimer] = useState<{
+    active: boolean;
+    isRunning: boolean;
+    secondsLeft: number;
+    totalSeconds: number;
+    label: string;
+  }>({
+    active: false,
+    isRunning: false,
+    secondsLeft: 50,
+    totalSeconds: 50,
+    label: '',
+  });
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_ENTRIES_KEY, JSON.stringify(entries));
+  }, [entries]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
+  }, [settings]);
+
+  useEffect(() => {
+    if (activeDraft) {
+      localStorage.setItem(STORAGE_DRAFT_KEY, JSON.stringify(activeDraft));
+    } else {
+      localStorage.removeItem(STORAGE_DRAFT_KEY);
+    }
+  }, [activeDraft]);
+
+  useEffect(() => {
+    if (healthData) {
+      localStorage.setItem(STORAGE_HEALTH_KEY, JSON.stringify(healthData));
+    } else {
+      localStorage.removeItem(STORAGE_HEALTH_KEY);
+    }
+  }, [healthData]);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (settings.theme === 'system') {
+      root.removeAttribute('data-theme');
+    } else {
+      root.setAttribute('data-theme', settings.theme);
+    }
+  }, [settings.theme]);
+
+  useEffect(() => {
+    if (!activeDraft) {
+      setElapsedSeconds(0);
+      return;
+    }
+    const updateElapsed = () => {
+      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - activeDraft.startedAt) / 1000)));
+    };
+    updateElapsed();
+    const id = window.setInterval(updateElapsed, 1000);
+    return () => window.clearInterval(id);
+  }, [activeDraft]);
+
+  useEffect(() => {
+    if (!activeDraft || !settings.wakeLockEnabled || !('wakeLock' in navigator)) return;
+    let sentinel: WakeLockSentinel | null = null;
+    navigator.wakeLock
+      .request('screen')
+      .then((s) => {
+        sentinel = s;
+      })
+      .catch(() => {});
+    return () => {
+      sentinel?.release().catch(() => {});
+    };
+  }, [activeDraft, settings.wakeLockEnabled]);
+
+  useEffect(() => {
+    if (!restTimer.active || !restTimer.isRunning) return;
+    const id = window.setInterval(() => {
+      setRestTimer((prev) => {
+        if (!prev.active || !prev.isRunning) return prev;
+        if (prev.secondsLeft <= 1) {
+          if (settings.soundEnabled) playTimerChime();
+          triggerHapticFeedback();
+          return { ...prev, secondsLeft: 0, isRunning: false, active: false };
+        }
+        return { ...prev, secondsLeft: prev.secondsLeft - 1 };
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [restTimer.active, restTimer.isRunning, settings.soundEnabled]);
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((cur) => (cur === msg ? null : cur));
+    }, 3400);
+  }, []);
+
+  const syncWithAccessToken = useCallback(
+    async (accessToken: string) => {
+      const { snapshot, warnings } = await fetchGoogleHealthSnapshotBrowser(accessToken);
+      setHealthData(snapshot);
+      if (warnings.length > 0) {
+        showToast(`Synced with ${warnings.length} partial warning(s)`);
+      } else {
+        showToast('Synced Google Health metrics!');
+      }
+    },
+    [showToast],
+  );
+
+  const handleConnectAndSync = useCallback(
+    async (clientIdInput: string) => {
+      const cleanId = clientIdInput.trim();
+      saveGoogleClientId(cleanId);
+      setHealthClientId(cleanId);
+      setIsSyncingHealth(true);
+      try {
+        const token = await requestGoogleHealthToken(cleanId);
+        setHealthToken(token);
+        await syncWithAccessToken(token.accessToken);
+      } finally {
+        setIsSyncingHealth(false);
+      }
+    },
+    [syncWithAccessToken],
+  );
+
+  const handleSyncNow = useCallback(async () => {
+    setIsSyncingHealth(true);
+    try {
+      if (healthToken && healthToken.expiresAt - Date.now() > 60_000) {
+        await syncWithAccessToken(healthToken.accessToken);
+      } else {
+        const token = await requestGoogleHealthToken(healthClientId);
+        setHealthToken(token);
+        await syncWithAccessToken(token.accessToken);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Google Health sync failed');
+    } finally {
+      setIsSyncingHealth(false);
+    }
+  }, [healthToken, healthClientId, syncWithAccessToken, showToast]);
+
+  const handleDisconnectHealth = useCallback(() => {
+    setHealthToken(null);
+    if (healthData?.source === 'google-health') {
+      setHealthData(null);
+    }
+    showToast('Disconnected Google Health session');
+  }, [healthData, showToast]);
+
+  const tokenValid = Boolean(healthToken && healthToken.expiresAt > Date.now());
+  const healthStatus: GoogleHealthStatus = {
+    clientId: healthClientId,
+    connected: tokenValid,
+    expiresAt: healthToken?.expiresAt ?? null,
+    lastSyncedAt: healthData?.source === 'google-health' ? healthData.syncedAt : null,
+  };
+
+  const handleStartWorkout = (
+    sessionId: SessionId,
+    expressMode: boolean,
+    resumePlannedDate?: string,
+  ) => {
+    const session = SESSIONS[sessionId];
+    const exerciseDrafts: Record<string, ActiveExerciseDraft> = {};
+
+    for (const ex of session.exercises) {
+      const progression = computeProgressionForExercise(ex, entries);
+      const plannedMatch = resumePlannedDate
+        ? entries.find(
+            (e) =>
+              e.date === resumePlannedDate &&
+              e.exerciseId === ex.id &&
+              Boolean(e.isPlanned || e.sets.every((s) => s === null)),
+          )
+        : undefined;
+
+      const startWeight = plannedMatch
+        ? plannedMatch.weightKg
+        : progression.recommendedWeightKg ?? progression.lastWeightKg ?? 0;
+
+      const defaultReps = ex.isBodyweight
+        ? null
+        : progression.state === 'level_up' && ex.minReps
+        ? ex.minReps
+        : null;
+
+      exerciseDrafts[ex.id] = {
+        exerciseId: ex.id,
+        name: ex.name,
+        grouping: ex.grouping,
+        targetSets: ex.targetSets,
+        sets: [defaultReps, defaultReps, ex.targetSets >= 3 ? defaultReps : null],
+        completedSets: [false, false, false],
+        weightKg: ex.isBodyweight ? 0 : startWeight,
+        rpe: null,
+        notes: plannedMatch?.notes ?? '',
+        skipped: expressMode && ex.grouping === 'Finisher',
+      };
+    }
+
+    setActiveDraft({
+      sessionId,
+      date: resumePlannedDate ?? todayISO(),
+      startedAt: Date.now(),
+      expressMode,
+      resumedPlannedDate: resumePlannedDate,
+      exercises: exerciseDrafts,
+    });
+  };
+
+  const handleCompleteWorkout = (savedEntries: WorkoutLogEntry[], resumedPlannedDate?: string) => {
+    setEntries((prev) => {
+      const filtered = resumedPlannedDate
+        ? prev.filter(
+            (e) =>
+              !(e.date === resumedPlannedDate && (e.isPlanned || e.sets.every((s) => s === null))),
+          )
+        : prev;
+      return [...filtered, ...savedEntries];
+    });
+    setActiveDraft(null);
+    setRestTimer((prev) => ({ ...prev, active: false, isRunning: false }));
+    setTab('history');
+    showToast(`Saved ${savedEntries.length} exercise(s) to your log!`);
+  };
+
+  const handleImportEntries = (imported: WorkoutLogEntry[], replaceAll: boolean) => {
+    if (replaceAll) {
+      setEntries(imported);
+      return;
+    }
+    setEntries((prev) => {
+      const existingKeys = new Set(prev.map((e) => `${e.date}|${e.session}|${e.exerciseId}`));
+      const fresh = imported.filter(
+        (e) => !existingKeys.has(`${e.date}|${e.session}|${e.exerciseId}`),
+      );
+      return [...prev, ...fresh];
+    });
+  };
+
+  const navItems: { id: NavTab; label: string; icon: typeof Dumbbell }[] = [
+    { id: 'workout', label: activeDraft ? 'Active' : 'Train', icon: Dumbbell },
+    { id: 'history', label: 'History', icon: History },
+    { id: 'plan', label: 'Guide', icon: BookOpen },
+  ];
+
+  return (
+    <div className={`app-shell ${restTimer.active ? 'has-rest-timer' : ''}`}>
+      <header className="app-header">
+        <div className="app-header-inner">
+          <div className="brand-group">
+            <div className="brand-mark" aria-hidden="true">
+              A/B
+            </div>
+            <h1 className="brand-title">A/B Workout</h1>
+          </div>
+
+          <nav className="desktop-nav" aria-label="Primary navigation">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  className={`nav-pill ${tab === item.id ? 'is-active' : ''}`}
+                  onClick={() => setTab(item.id)}
+                >
+                  <Icon size={15} />
+                  <span>{item.label}</span>
+                </button>
+              );
+            })}
+          </nav>
+
+          {activeDraft && tab !== 'workout' && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setTab('workout')}
+            >
+              Resume
+            </button>
+          )}
+        </div>
+      </header>
+
+      {toast && (
+        <div className="toast-pill" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+
+      <main className="main-content">
+        {tab === 'workout' && (
+          <WorkoutView
+            entries={entries}
+            activeDraft={activeDraft}
+            settings={settings}
+            elapsedSeconds={elapsedSeconds}
+            healthData={healthData}
+            onOpenHealthSync={() => setShowHealthDialog(true)}
+            onStartWorkout={handleStartWorkout}
+            onUpdateDraft={(updater) =>
+              setActiveDraft((prev) => (prev ? updater(prev) : prev))
+            }
+            onDiscardDraft={() => {
+              setActiveDraft(null);
+              setRestTimer((prev) => ({ ...prev, active: false, isRunning: false }));
+              showToast('Active workout cancelled');
+            }}
+            onCompleteWorkout={handleCompleteWorkout}
+            onStartRestTimer={(seconds, label) =>
+              setRestTimer({
+                active: true,
+                isRunning: true,
+                secondsLeft: seconds,
+                totalSeconds: seconds,
+                label,
+              })
+            }
+            onShowToast={showToast}
+          />
+        )}
+
+        {tab === 'history' && (
+          <HistoryView
+            entries={entries}
+            settings={settings}
+            healthData={healthData}
+            healthConnected={tokenValid}
+            onOpenHealthSync={() => setShowHealthDialog(true)}
+            onUpdateEntry={(updated) =>
+              setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
+            }
+            onDeleteEntry={(id) =>
+              setEntries((prev) => prev.filter((e) => e.id !== id))
+            }
+            onImportEntries={handleImportEntries}
+            onResetToSeed={() => setEntries(INITIAL_LOG_ENTRIES)}
+            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onShowToast={showToast}
+          />
+        )}
+
+        {tab === 'plan' && (
+          <PlanView
+            settings={settings}
+            healthConnected={tokenValid}
+            onOpenHealthSync={() => setShowHealthDialog(true)}
+            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+          />
+        )}
+      </main>
+
+      {restTimer.active && (
+        <RestTimerBar
+          secondsLeft={restTimer.secondsLeft}
+          totalSeconds={restTimer.totalSeconds}
+          isRunning={restTimer.isRunning}
+          label={restTimer.label}
+          onTogglePause={() =>
+            setRestTimer((prev) => ({ ...prev, isRunning: !prev.isRunning }))
+          }
+          onAdjust={(delta) =>
+            setRestTimer((prev) => {
+              const next = Math.max(0, prev.secondsLeft + delta);
+              return {
+                ...prev,
+                secondsLeft: next,
+                totalSeconds: Math.max(prev.totalSeconds, next),
+                active: next > 0,
+              };
+            })
+          }
+          onSkip={() =>
+            setRestTimer((prev) => ({ ...prev, active: false, isRunning: false }))
+          }
+        />
+      )}
+
+      <nav className="mobile-nav" aria-label="Mobile navigation">
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              className={`mobile-nav-btn ${tab === item.id ? 'is-active' : ''}`}
+              onClick={() => setTab(item.id)}
+            >
+              <Icon size={18} />
+              <span>{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
+
+      <HealthSyncDialog
+        open={showHealthDialog}
+        onClose={() => setShowHealthDialog(false)}
+        status={healthStatus}
+        healthData={healthData}
+        isSyncing={isSyncingHealth}
+        onConnectAndSync={handleConnectAndSync}
+        onSyncNow={handleSyncNow}
+        onDisconnect={handleDisconnectHealth}
+        onSetHealthData={setHealthData}
+        onShowToast={showToast}
+      />
+    </div>
+  );
+}
+
+export default App;
