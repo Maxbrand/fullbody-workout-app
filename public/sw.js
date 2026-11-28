@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ab-workout-v1';
+const CACHE_NAME = 'ab-workout-v2';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
