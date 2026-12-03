@@ -175,10 +175,8 @@ export function parseSheetText(rawText: string): {
     const validGroupings: GroupingType[] = [
       'Superset 1',
       'Superset 2',
-      'Superset 3',
-      'Giant Set',
-      'Legs',
       'Finisher',
+      'Legs',
     ];
     const grouping: GroupingType = validGroupings.includes(groupingRaw as GroupingType)
       ? (groupingRaw as GroupingType)

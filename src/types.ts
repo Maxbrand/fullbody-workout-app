@@ -1,26 +1,10 @@
 export type SessionId = 'A' | 'B';
-export type GroupingType =
-  | 'Superset 1'
-  | 'Superset 2'
-  | 'Superset 3'
-  | 'Giant Set'
-  | 'Legs'
-  | 'Finisher';
-export type NavTab = 'workout' | 'history' | 'body' | 'plan';
+export type GroupingType = 'Superset 1' | 'Superset 2' | 'Finisher' | 'Legs';
+export type NavTab = 'workout' | 'history' | 'plan';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type DecimalFormat = 'comma' | 'dot';
 export type ScheduleMode = '2x' | '3x';
 export type TableRowGrip = 'palms-away' | 'palms-toward';
-
-export type MuscleGroup =
-  | 'biceps'
-  | 'triceps'
-  | 'chest'
-  | 'back'
-  | 'side_delts'
-  | 'rear_delts'
-  | 'abs'
-  | 'legs';
 
 export interface ProgressionLevel {
   level: number;
@@ -48,8 +32,6 @@ export interface ExerciseDefinition {
   isTimed: boolean;
   isSmallMuscle?: boolean;
   allowsAddedWeight?: boolean;
-  swapAlternativeId?: string;
-  muscleWeights: Partial<Record<MuscleGroup, number>>;
   defaultWeightKg: number;
   dumbbellCount?: 1 | 2;
   restSeconds: number;
@@ -94,7 +76,6 @@ export interface WorkoutLogEntry {
   notes: string;
   level?: number;
   grip?: TableRowGrip;
-  swappedFromId?: string;
   isPlanned?: boolean;
 }
 
@@ -141,7 +122,6 @@ export interface ActiveExerciseDraft {
   rpe: number | null;
   notes: string;
   grip?: TableRowGrip;
-  swappedFromId?: string;
   skipped: boolean;
 }
 
@@ -169,16 +149,6 @@ export interface AppSettings {
   beginnerStartedAt?: string;
   tableSafetyAcknowledged?: boolean;
   tableRowGrip?: TableRowGrip;
-}
-
-export interface BodyCheckIn {
-  id: string;
-  date: string; // YYYY-MM-DD
-  weightKg: number | null;
-  waistCm: number | null;
-  armCm: number | null;
-  hasPhoto?: boolean;
-  notes?: string;
 }
 
 export interface WorkoutKPIs {

@@ -11,15 +11,15 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { ALL_UNIQUE_EXERCISES, MUSCLE_LABELS, SPREADSHEET_URL } from '../data/sheetData';
+import { ALL_UNIQUE_EXERCISES, SPREADSHEET_URL } from '../data/sheetData';
 import { AppSettings, HealthSnapshot, WorkoutLogEntry } from '../types';
 import { formatHealthSyncAge, isHealthSnapshotFresh } from '../utils/healthSync';
 import {
   computeKPIs,
   computeProgressionForExercise,
-  computeWeeklyMuscleSets,
   formatDecimal,
   formatWeight,
+  getEffectiveTargetSets,
   getEntryTotalLoad,
   isPlannedEntry,
 } from '../utils/progression';
@@ -71,7 +71,6 @@ export function HistoryView({
   const [pasteInput, setPasteInput] = useState('');
 
   const kpis = useMemo(() => computeKPIs(entries), [entries]);
-  const weeklyMuscleSets = useMemo(() => computeWeeklyMuscleSets(entries), [entries]);
   const progressions = useMemo(
     () =>
       ALL_UNIQUE_EXERCISES.map((ex) =>
@@ -80,9 +79,10 @@ export function HistoryView({
           entries,
           settings.exerciseLevels,
           settings.exerciseWeights,
+          getEffectiveTargetSets(ex, settings.mainSetCount),
         ),
       ),
-    [entries, settings.exerciseLevels, settings.exerciseWeights],
+    [entries, settings.mainSetCount, settings.exerciseLevels, settings.exerciseWeights],
   );
   const readyOrClose = useMemo(
     () =>
@@ -195,32 +195,6 @@ export function HistoryView({
               {kpis.totalVolumeKg.toLocaleString('de-DE')} kg
             </strong>
           </div>
-        </div>
-      </section>
-
-      {/* Weekly Sets per Muscle (Monday–Sunday) */}
-      <section className="card stack-gap-sm">
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
-          <h3 className="section-title" style={{ fontSize: 16 }}>
-            Weekly Sets per Muscle
-          </h3>
-          <span style={{ fontSize: 11.5, color: 'var(--text-subtle)' }}>
-            Direct = 1 · Secondary = {formatDecimal(0.5, settings.decimalFormat)}
-          </span>
-        </div>
-
-        <div className="muscle-grid">
-          {MUSCLE_LABELS.map((m) => {
-            const val = weeklyMuscleSets[m.id] ?? 0;
-            return (
-              <div key={m.id} className="muscle-cell">
-                <span className="muscle-label">{m.label}</span>
-                <strong className="muscle-val tabular-nums">
-                  {formatDecimal(val, settings.decimalFormat)}
-                </strong>
-              </div>
-            );
-          })}
         </div>
       </section>
 

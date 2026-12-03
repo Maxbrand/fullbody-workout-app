@@ -1,6 +1,5 @@
 import {
-  ALL_KNOWN_EXERCISES,
-  ALTERNATIVE_EXERCISES,
+  ALL_UNIQUE_EXERCISES,
   NUOBELL_MAX_KG,
   NUOBELL_MIN_KG,
   NUOBELL_STEP_KG,
@@ -9,7 +8,6 @@ import {
 import {
   DecimalFormat,
   ExerciseDefinition,
-  MuscleGroup,
   ProgressionStatus,
   SessionId,
   WorkoutKPIs,
@@ -69,7 +67,7 @@ export function resolveExerciseId(name: string, fallback?: string): string {
   if (EXERCISE_NAME_TO_ID[normalized]) {
     return EXERCISE_NAME_TO_ID[normalized];
   }
-  const fuzzy = ALL_KNOWN_EXERCISES.find(
+  const fuzzy = ALL_UNIQUE_EXERCISES.find(
     (ex) => ex.name.toLowerCase() === normalized || normalized.includes(ex.name.toLowerCase()),
   );
   if (fuzzy) return fuzzy.id;
@@ -108,21 +106,25 @@ export function getExerciseDefinition(
     const inSession = SESSIONS[sessionId].exercises.find((e) => e.id === exerciseId);
     if (inSession) return inSession;
   }
-  return ALL_KNOWN_EXERCISES.find((e) => e.id === exerciseId) ?? ALTERNATIVE_EXERCISES[exerciseId];
+  return ALL_UNIQUE_EXERCISES.find((e) => e.id === exerciseId);
 }
 
 export function getEffectiveTargetSets(
   def: ExerciseDefinition,
-  expressMode: boolean,
+  mainSetCount: 2 | 3,
+  expressMode = false,
   skipLegs = false,
 ): number {
   if (def.grouping === 'Legs' && (expressMode || skipLegs)) {
     return 0;
   }
+  if (def.grouping === 'Finisher' || def.grouping === 'Legs') {
+    return 2;
+  }
   if (expressMode) {
     return 2;
   }
-  return def.targetSets;
+  return mainSetCount;
 }
 
 export function clampNuobellWeight(kg: number): number {
@@ -366,41 +368,6 @@ export function isInBeginnerPhase(
     return daysBetweenISO(beginnerStartedAt, todayISO()) <= 14;
   }
   return completedKeys.size < 6;
-}
-
-export function computeWeeklyMuscleSets(
-  entries: WorkoutLogEntry[],
-): Record<MuscleGroup, number> {
-  const { mondayISO, sundayISO } = getCurrentWeekBounds();
-  const totals: Record<MuscleGroup, number> = {
-    biceps: 0,
-    triceps: 0,
-    chest: 0,
-    back: 0,
-    side_delts: 0,
-    rear_delts: 0,
-    abs: 0,
-    legs: 0,
-  };
-
-  for (const entry of entries) {
-    if (isPlannedEntry(entry)) continue;
-    if (entry.date < mondayISO || entry.date > sundayISO) continue;
-    const def = getExerciseDefinition(entry.exerciseId);
-    if (!def) continue;
-    const setsDone = getEntryCompletedSetsCount(entry);
-    if (setsDone <= 0) continue;
-
-    for (const [muscle, factor] of Object.entries(def.muscleWeights) as [MuscleGroup, number][]) {
-      totals[muscle] += setsDone * factor;
-    }
-  }
-
-  (Object.keys(totals) as MuscleGroup[]).forEach((m) => {
-    totals[m] = Math.round(totals[m] * 2) / 2;
-  });
-
-  return totals;
 }
 
 export function computeProgressionForExercise(

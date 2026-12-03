@@ -8,7 +8,6 @@ import {
   SESSIONS,
   SPREADSHEET_TITLE,
   SPREADSHEET_URL,
-  USER_PROFILE,
 } from '../data/sheetData';
 import { AppSettings, HealthSnapshot, ThemePreference, WorkoutLogEntry } from '../types';
 import { formatHealthSyncAge, isHealthSnapshotFresh } from '../utils/healthSync';
@@ -67,7 +66,7 @@ export function PlanView({
           <div>
             <h2 className="section-title">3x/wk Alternating A/B Plan</h2>
             <p className="section-desc">
-              {SPREADSHEET_TITLE} · {USER_PROFILE.heightCm} cm · Daily protein {USER_PROFILE.proteinTargetRange}
+              {SPREADSHEET_TITLE} · 3x/wk Alternating
             </p>
           </div>
           <a
@@ -142,7 +141,7 @@ export function PlanView({
                       </details>
                     </div>
                     <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
-                      {getEffectiveTargetSets(ex, false)} ×{' '}
+                      {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
                       {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                       {ex.isBodyweight
                         ? ' · BW'

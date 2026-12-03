@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Dumbbell, History, Scale } from 'lucide-react';
+import { BookOpen, Dumbbell, History } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   INITIAL_LOG_ENTRIES,
   SESSIONS,
 } from './data/sheetData';
-import { BodyView } from './components/BodyView';
 import { HealthSyncDialog } from './components/HealthSyncDialog';
 import { HistoryView } from './components/HistoryView';
 import { PlanView } from './components/PlanView';
@@ -15,7 +14,6 @@ import {
   ActiveExerciseDraft,
   ActiveWorkoutDraft,
   AppSettings,
-  BodyCheckIn,
   GoogleHealthStatus,
   HealthSnapshot,
   NavTab,
@@ -30,7 +28,6 @@ import {
   saveGoogleClientId,
   writeWorkoutToGoogleHealth,
 } from './utils/healthSync';
-import { deleteCheckInPhoto } from './utils/photoStore';
 import {
   checkLiveSetCeilingReached,
   clampNuobellWeight,
@@ -47,7 +44,6 @@ const STORAGE_ENTRIES_KEY = 'fb_workout_entries_v1';
 const STORAGE_SETTINGS_KEY = 'fb_workout_settings_v1';
 const STORAGE_DRAFT_KEY = 'fb_workout_active_draft_v1';
 const STORAGE_HEALTH_KEY = 'fb_workout_health_v1';
-const STORAGE_CHECKINS_KEY = 'fb_workout_checkins_v1';
 
 function loadJSON<T>(key: string, fallback: T): T {
   try {
@@ -75,6 +71,7 @@ function loadInitialSettings(entries: WorkoutLogEntry[]): AppSettings {
     ...loaded,
     scheduleMode: '3x',
     decimalFormat: loaded.decimalFormat ?? 'comma',
+    mainSetCount: loaded.mainSetCount ?? 2,
     exerciseLevels: loaded.exerciseLevels ?? {},
     exerciseWeights: loaded.exerciseWeights ?? {},
     beginnerStartedAt: loaded.beginnerStartedAt ?? completedDates[0] ?? todayISO(),
@@ -84,7 +81,6 @@ function loadInitialSettings(entries: WorkoutLogEntry[]): AppSettings {
 function loadInitialHealth(): HealthSnapshot | null {
   const raw = loadJSON<Record<string, unknown> | null>(STORAGE_HEALTH_KEY, null);
   if (!raw || typeof raw !== 'object') return null;
-  // Strip any legacy sleep/RHR keys without wiping valid activity/steps/weight data
   return {
     source:
       raw.source === 'google-health' || raw.source === 'takeout-csv' || raw.source === 'sample'
@@ -126,7 +122,12 @@ function hydrateActiveDraft(
       const resolved = resolveExerciseAtLevel(ex, settings.exerciseLevels);
       const effectiveSets = Math.max(
         1,
-        getEffectiveTargetSets(resolved, rawDraft.expressMode, Boolean(rawDraft.skipLegs)),
+        getEffectiveTargetSets(
+          resolved,
+          rawDraft.mainSetCount ?? settings.mainSetCount,
+          rawDraft.expressMode,
+          Boolean(rawDraft.skipLegs),
+        ),
       );
       const targets = computeNextSessionSetTargets(
         ex,
@@ -171,9 +172,6 @@ export function App() {
     );
   });
   const [healthData, setHealthData] = useState<HealthSnapshot | null>(loadInitialHealth);
-  const [bodyCheckIns, setBodyCheckIns] = useState<BodyCheckIn[]>(() =>
-    loadJSON<BodyCheckIn[]>(STORAGE_CHECKINS_KEY, []),
-  );
   const [healthClientId, setHealthClientId] = useState<string>(() => loadSavedGoogleClientId());
   const [healthToken, setHealthToken] = useState<{ accessToken: string; expiresAt: number } | null>(
     null,
@@ -205,10 +203,6 @@ export function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_SETTINGS_KEY, JSON.stringify(settings));
   }, [settings]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_CHECKINS_KEY, JSON.stringify(bodyCheckIns));
-  }, [bodyCheckIns]);
 
   useEffect(() => {
     if (activeDraft) {
@@ -459,7 +453,7 @@ export function App() {
       const isLegsSkipped = resolved.grouping === 'Legs' && (expressMode || skipLegs);
       const effectiveSets = isLegsSkipped
         ? resolved.targetSets
-        : getEffectiveTargetSets(resolved, expressMode, skipLegs);
+        : getEffectiveTargetSets(resolved, settings.mainSetCount, expressMode, skipLegs);
       const targets = computeNextSessionSetTargets(
         ex,
         entries,
@@ -506,7 +500,7 @@ export function App() {
       startedAt: Date.now(),
       expressMode,
       skipLegs,
-      mainSetCount: expressMode ? 2 : 3,
+      mainSetCount: expressMode ? 2 : settings.mainSetCount,
       resumedPlannedDate: resumePlannedDate,
       exercises: exerciseDrafts,
     });
@@ -561,7 +555,6 @@ export function App() {
   const navItems: { id: NavTab; label: string; icon: typeof Dumbbell }[] = [
     { id: 'workout', label: activeDraft ? 'Active' : 'Train', icon: Dumbbell },
     { id: 'history', label: 'History', icon: History },
-    { id: 'body', label: 'Body', icon: Scale },
     { id: 'plan', label: 'Guide', icon: BookOpen },
   ];
 
@@ -677,20 +670,6 @@ export function App() {
             onImportEntries={handleImportEntries}
             onResetToSeed={() => setEntries(INITIAL_LOG_ENTRIES)}
             onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
-            onShowToast={showToast}
-          />
-        )}
-
-        {tab === 'body' && (
-          <BodyView
-            checkIns={bodyCheckIns}
-            settings={settings}
-            onAddCheckIn={(entry) => setBodyCheckIns((prev) => [...prev, entry])}
-            onDeleteCheckIn={(id) => {
-              void deleteCheckInPhoto(id);
-              setBodyCheckIns((prev) => prev.filter((c) => c.id !== id));
-              showToast('Check-in deleted');
-            }}
             onShowToast={showToast}
           />
         )}
