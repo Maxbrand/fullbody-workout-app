@@ -221,7 +221,13 @@ export function WorkoutView({
                   onClick={() => setManualSessionOverride(id)}
                 >
                   <span>Session {id}</span>
-                  {isRec && <span className="rec-dot" title="Recommended next" aria-label="Recommended" />}
+                  {isRec && (
+                    <span
+                      className={`rec-dot ${id === 'B' ? 'is-b' : 'is-a'}`}
+                      title="Recommended next"
+                      aria-label="Recommended"
+                    />
+                  )}
                 </button>
               );
             })}

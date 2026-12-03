@@ -3,8 +3,8 @@
   "short_name": "A/B Workout",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#059669",
-  "background_color": "#0b0f14",
+  "theme_color": "#191918",
+  "background_color": "#111110",
   "icons": [
     {
       "src": "/icon-192.png",
