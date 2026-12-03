@@ -24,7 +24,11 @@ import {
   saveGoogleClientId,
   writeWorkoutToGoogleHealth,
 } from './utils/healthSync';
-import { computeProgressionForExercise, todayISO } from './utils/progression';
+import {
+  computeProgressionForExercise,
+  getEffectiveTargetSets,
+  todayISO,
+} from './utils/progression';
 
 const STORAGE_ENTRIES_KEY = 'fb_workout_entries_v1';
 const STORAGE_SETTINGS_KEY = 'fb_workout_settings_v1';
@@ -47,9 +51,10 @@ export function App() {
     const loaded = loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES);
     return loaded.filter((e) => !e.id.startsWith('seed-'));
   });
-  const [settings, setSettings] = useState<AppSettings>(() =>
-    loadJSON<AppSettings>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS),
-  );
+  const [settings, setSettings] = useState<AppSettings>(() => ({
+    ...DEFAULT_SETTINGS,
+    ...loadJSON<Partial<AppSettings>>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS),
+  }));
   const [activeDraft, setActiveDraft] = useState<ActiveWorkoutDraft | null>(() =>
     loadJSON<ActiveWorkoutDraft | null>(STORAGE_DRAFT_KEY, null),
   );
@@ -265,7 +270,8 @@ export function App() {
     const exerciseDrafts: Record<string, ActiveExerciseDraft> = {};
 
     for (const ex of session.exercises) {
-      const progression = computeProgressionForExercise(ex, entries);
+      const effectiveSets = getEffectiveTargetSets(ex, settings.mainSetCount);
+      const progression = computeProgressionForExercise(ex, entries, settings.mainSetCount);
       const plannedMatch = resumePlannedDate
         ? entries.find(
             (e) =>
@@ -289,8 +295,8 @@ export function App() {
         exerciseId: ex.id,
         name: ex.name,
         grouping: ex.grouping,
-        targetSets: ex.targetSets,
-        sets: [defaultReps, defaultReps, ex.targetSets >= 3 ? defaultReps : null],
+        targetSets: effectiveSets,
+        sets: [defaultReps, defaultReps, effectiveSets >= 3 ? defaultReps : null],
         completedSets: [false, false, false],
         weightKg: ex.isBodyweight ? 0 : startWeight,
         rpe: null,
@@ -304,6 +310,7 @@ export function App() {
       date: resumePlannedDate ?? todayISO(),
       startedAt: Date.now(),
       expressMode,
+      mainSetCount: settings.mainSetCount,
       resumedPlannedDate: resumePlannedDate,
       exercises: exerciseDrafts,
     });
@@ -402,6 +409,7 @@ export function App() {
             healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
             onSyncWorkoutToHealth={handleWriteWorkoutToHealth}
+            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
             onStartWorkout={handleStartWorkout}
             onUpdateDraft={(updater) =>
               setActiveDraft((prev) => (prev ? updater(prev) : prev))

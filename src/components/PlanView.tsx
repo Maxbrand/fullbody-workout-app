@@ -6,6 +6,7 @@ import {
   SPREADSHEET_URL,
 } from '../data/sheetData';
 import { AppSettings, ScheduleMode, ThemePreference } from '../types';
+import { getEffectiveTargetSets } from '../utils/progression';
 
 interface PlanViewProps {
   settings: AppSettings;
@@ -112,7 +113,8 @@ export function PlanView({
                     </span>
                   </div>
                   <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
-                    {ex.targetSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
+                    {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
+                    {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                   </span>
                 </div>
               ))}

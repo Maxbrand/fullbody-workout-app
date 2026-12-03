@@ -300,4 +300,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   wakeLockEnabled: true,
   decimalFormat: 'comma',
   scheduleMode: '2x',
+  mainSetCount: 3,
 };

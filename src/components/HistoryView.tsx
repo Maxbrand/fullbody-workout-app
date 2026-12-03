@@ -66,8 +66,11 @@ export function HistoryView({
 
   const kpis = useMemo(() => computeKPIs(entries), [entries]);
   const progressions = useMemo(
-    () => ALL_UNIQUE_EXERCISES.map((ex) => computeProgressionForExercise(ex, entries)),
-    [entries],
+    () =>
+      ALL_UNIQUE_EXERCISES.map((ex) =>
+        computeProgressionForExercise(ex, entries, settings.mainSetCount),
+      ),
+    [entries, settings.mainSetCount],
   );
   const readyOrClose = useMemo(
     () => progressions.filter((p) => p.state === 'level_up' || p.state === 'close'),

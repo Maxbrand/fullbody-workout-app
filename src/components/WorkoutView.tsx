@@ -29,6 +29,7 @@ import {
   checkLiveSetCeilingReached,
   computeProgressionForExercise,
   formatWeight,
+  getEffectiveTargetSets,
   getPlannedEntriesForDate,
   getRecommendedNextSession,
   isPlannedEntry,
@@ -52,6 +53,7 @@ interface WorkoutViewProps {
     entries: WorkoutLogEntry[];
     expressMode: boolean;
   }) => Promise<void>;
+  onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
   onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
   onDiscardDraft: () => void;
@@ -78,6 +80,7 @@ export function WorkoutView({
   healthConfigured = false,
   onOpenHealthSync,
   onSyncWorkoutToHealth,
+  onUpdateSettings,
   onStartWorkout,
   onUpdateDraft,
   onDiscardDraft,
@@ -101,10 +104,10 @@ export function WorkoutView({
   const progressionMap = useMemo(() => {
     const map: Record<string, ProgressionStatus> = {};
     for (const ex of [...SESSIONS.A.exercises, ...SESSIONS.B.exercises]) {
-      map[ex.id] = computeProgressionForExercise(ex, entries);
+      map[ex.id] = computeProgressionForExercise(ex, entries, settings.mainSetCount);
     }
     return map;
-  }, [entries]);
+  }, [entries, settings.mainSetCount]);
 
   useEffect(() => {
     if (activeDraft) {
@@ -178,7 +181,14 @@ export function WorkoutView({
           <div>
             <h2 className="section-title">{sessionDef.name}</h2>
             <p className="section-desc">
-              {sessionDef.focus} · {expressMode ? '~20 min Express' : sessionDef.duration}
+              {sessionDef.focus} ·{' '}
+              {expressMode
+                ? settings.mainSetCount === 2
+                  ? '~15 min Express'
+                  : '~20 min Express'
+                : settings.mainSetCount === 2
+                ? '~20–25 min'
+                : sessionDef.duration}
             </p>
           </div>
 
@@ -186,6 +196,7 @@ export function WorkoutView({
             {visibleExercises.map((ex) => {
               const status = progressionMap[ex.id];
               const suggestedKg = status?.recommendedWeightKg;
+              const effectiveSets = getEffectiveTargetSets(ex, settings.mainSetCount);
               return (
                 <button
                   key={ex.id}
@@ -199,7 +210,7 @@ export function WorkoutView({
                   </div>
                   <div className="clean-list-right">
                     <span className="clean-list-meta tabular-nums">
-                      {ex.targetSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
+                      {effectiveSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                       {ex.isBodyweight
                         ? ' · BW'
                         : suggestedKg !== null
@@ -218,15 +229,34 @@ export function WorkoutView({
             })}
           </div>
 
-          <label className="inline-switch">
-            <input
-              type="checkbox"
-              className="switch-input"
-              checked={expressMode}
-              onChange={(e) => setExpressMode(e.target.checked)}
-            />
-            <span>20-min Express (skip finisher)</span>
-          </label>
+          <div className="launchpad-options-row">
+            <label className="inline-switch">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={expressMode}
+                onChange={(e) => setExpressMode(e.target.checked)}
+              />
+              <span>20-min Express (skip finisher)</span>
+            </label>
+
+            <div className="mini-segmented" role="radiogroup" aria-label="Working sets per exercise">
+              {([2, 3] as const).map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.mainSetCount === count}
+                  className={`mini-segmented-btn ${
+                    settings.mainSetCount === count ? 'is-active' : ''
+                  }`}
+                  onClick={() => onUpdateSettings({ mainSetCount: count })}
+                >
+                  {count} sets
+                </button>
+              ))}
+            </div>
+          </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             <button
@@ -285,14 +315,15 @@ export function WorkoutView({
     : activeSession.exercises;
   const blockExercises = activeExercises.filter((e) => e.grouping === currentBlock);
 
-  const totalSetsCount = activeExercises.reduce(
-    (sum, ex) => sum + (activeDraft.exercises[ex.id]?.skipped ? 0 : ex.targetSets),
-    0,
-  );
+  const totalSetsCount = activeExercises.reduce((sum, ex) => {
+    const d = activeDraft.exercises[ex.id];
+    if (d?.skipped) return sum;
+    return sum + (d?.targetSets ?? ex.targetSets);
+  }, 0);
   const completedSetsCount = activeExercises.reduce((sum, ex) => {
     const d = activeDraft.exercises[ex.id];
     if (!d || d.skipped) return sum;
-    return sum + d.completedSets.slice(0, ex.targetSets).filter(Boolean).length;
+    return sum + d.completedSets.slice(0, d.targetSets).filter(Boolean).length;
   }, 0);
 
   const updateExerciseDraft = (
@@ -358,18 +389,19 @@ export function WorkoutView({
     for (const exDef of activeExercises) {
       const d = activeDraft.exercises[exDef.id];
       if (!d || d.skipped) continue;
-      const hasAnySet = d.sets.slice(0, exDef.targetSets).some((v) => v !== null && v > 0);
+      const targetSets = d.targetSets ?? exDef.targetSets;
+      const hasAnySet = d.sets.slice(0, targetSets).some((v) => v !== null && v > 0);
       if (!hasAnySet) continue;
 
       const cleanSets: [number | null, number | null, number | null] = [
         d.sets[0] ?? null,
         d.sets[1] ?? null,
-        exDef.targetSets >= 3 ? d.sets[2] ?? null : null,
+        targetSets >= 3 ? d.sets[2] ?? null : null,
       ];
 
       let autoNote = d.notes.trim();
-      if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets) && !exDef.isBodyweight) {
-        autoNote = `Hit ${exDef.targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
+      if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets, targetSets) && !exDef.isBodyweight) {
+        autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
           d.weightKg + 2,
         )} kg next session.`;
       }
@@ -381,7 +413,7 @@ export function WorkoutView({
         grouping: exDef.grouping,
         exerciseId: exDef.id,
         exercise: exDef.name,
-        targetSets: exDef.targetSets,
+        targetSets,
         sets: cleanSets,
         weightKg: exDef.isBodyweight ? 0 : d.weightKg,
         rpe: d.rpe,
@@ -441,14 +473,15 @@ export function WorkoutView({
       <div className="block-tabs" role="tablist" aria-label="Workout blocks">
         {availableBlocks.map((grp) => {
           const grpExercises = activeExercises.filter((e) => e.grouping === grp);
-          const grpTotal = grpExercises.reduce(
-            (s, e) => s + (activeDraft.exercises[e.id]?.skipped ? 0 : e.targetSets),
-            0,
-          );
+          const grpTotal = grpExercises.reduce((s, e) => {
+            const d = activeDraft.exercises[e.id];
+            if (d?.skipped) return s;
+            return s + (d?.targetSets ?? e.targetSets);
+          }, 0);
           const grpDone = grpExercises.reduce((s, e) => {
             const d = activeDraft.exercises[e.id];
             if (!d || d.skipped) return s;
-            return s + d.completedSets.slice(0, e.targetSets).filter(Boolean).length;
+            return s + d.completedSets.slice(0, d.targetSets).filter(Boolean).length;
           }, 0);
           const isComplete = grpTotal > 0 && grpDone === grpTotal;
 
@@ -482,9 +515,10 @@ export function WorkoutView({
         if (!draftEx) return null;
 
         const status = progressionMap[exDef.id];
-        const doneSets = draftEx.completedSets.slice(0, exDef.targetSets).filter(Boolean).length;
-        const allDone = doneSets === exDef.targetSets;
-        const hitCeilingLive = checkLiveSetCeilingReached(exDef, draftEx.sets);
+        const targetSets = draftEx.targetSets ?? exDef.targetSets;
+        const doneSets = draftEx.completedSets.slice(0, targetSets).filter(Boolean).length;
+        const allDone = doneSets === targetSets;
+        const hitCeilingLive = checkLiveSetCeilingReached(exDef, draftEx.sets, targetSets);
 
         return (
           <article
@@ -564,7 +598,7 @@ export function WorkoutView({
                 soundEnabled={settings.soundEnabled}
                 onLogSeconds={(sec) => {
                   const nextUnchecked = draftEx.completedSets
-                    .slice(0, exDef.targetSets)
+                    .slice(0, targetSets)
                     .findIndex((c) => !c);
                   const targetIdx = nextUnchecked === -1 ? 0 : nextUnchecked;
                   updateExerciseDraft(exDef.id, (cur) => {
@@ -584,7 +618,7 @@ export function WorkoutView({
             )}
 
             <div className="sets-list">
-              {Array.from({ length: exDef.targetSets }).map((_, setIdx) => {
+              {Array.from({ length: targetSets }).map((_, setIdx) => {
                 const isChecked = draftEx.completedSets[setIdx];
                 const val = draftEx.sets[setIdx];
                 const stepAmount = exDef.isTimed ? 5 : 1;

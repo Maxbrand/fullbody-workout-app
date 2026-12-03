@@ -100,6 +100,7 @@ export interface ActiveWorkoutDraft {
   date: string;
   startedAt: number;
   expressMode: boolean;
+  mainSetCount: 2 | 3;
   resumedPlannedDate?: string;
   exercises: Record<string, ActiveExerciseDraft>;
 }
@@ -111,6 +112,7 @@ export interface AppSettings {
   wakeLockEnabled: boolean;
   decimalFormat: DecimalFormat;
   scheduleMode: ScheduleMode;
+  mainSetCount: 2 | 3;
 }
 
 export interface WorkoutKPIs {

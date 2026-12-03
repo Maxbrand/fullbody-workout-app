@@ -150,10 +150,16 @@ export function getRecommendedNextSession(entries: WorkoutLogEntry[]): {
   };
 }
 
+export function getEffectiveTargetSets(def: ExerciseDefinition, mainSetCount: 2 | 3): number {
+  return def.grouping === 'Finisher' ? def.targetSets : mainSetCount;
+}
+
 export function computeProgressionForExercise(
   def: ExerciseDefinition,
   entries: WorkoutLogEntry[],
+  mainSetCount: 2 | 3 = 3,
 ): ProgressionStatus {
+  const targetSets = getEffectiveTargetSets(def, mainSetCount);
   const latest = getLatestCompletedEntryForExercise(entries, def.id);
   const unit = def.isTimed ? 'sec' : 'reps';
 
@@ -167,18 +173,18 @@ export function computeProgressionForExercise(
       lastWeightKg: null,
       recommendedWeightKg: def.isBodyweight ? 0 : null,
       lastSets: [],
-      targetSets: def.targetSets,
+      targetSets,
       minReps: def.minReps,
       maxReps: def.maxReps,
       isTimed: def.isTimed,
       isBodyweight: def.isBodyweight,
       headline: 'Baseline session',
-      detail: `Target ${def.targetSets} × ${def.repRangeLabel}`,
+      detail: `Target ${targetSets} × ${def.repRangeLabel}`,
       progressRatio: 0,
     };
   }
 
-  const activeSets = latest.sets.slice(0, def.targetSets).filter((v): v is number => v !== null);
+  const activeSets = latest.sets.slice(0, targetSets).filter((v): v is number => v !== null);
   const setsString = activeSets.join('/');
 
   // Bodyweight exercises (Push-ups, Pull-ups)
@@ -186,7 +192,7 @@ export function computeProgressionForExercise(
     const total = activeSets.reduce((s, n) => s + n, 0);
     const hitCeiling =
       def.maxReps !== null &&
-      activeSets.length >= def.targetSets &&
+      activeSets.length >= targetSets &&
       activeSets.every((r) => r >= def.maxReps!);
 
     return {
@@ -198,7 +204,7 @@ export function computeProgressionForExercise(
       lastWeightKg: latest.weightKg,
       recommendedWeightKg: latest.weightKg,
       lastSets: activeSets,
-      targetSets: def.targetSets,
+      targetSets,
       minReps: def.minReps,
       maxReps: def.maxReps,
       isTimed: def.isTimed,
@@ -208,10 +214,10 @@ export function computeProgressionForExercise(
         : `Last: ${setsString} (${total} total ${unit})`,
       detail: def.isMaxReps
         ? `Aim to beat ${total} clean ${unit} total`
-        : `Aim to beat ${setsString} toward ${def.targetSets}×${def.maxReps}`,
+        : `Aim to beat ${setsString} toward ${targetSets}×${def.maxReps}`,
       progressRatio:
         def.maxReps && activeSets.length > 0
-          ? Math.min(1, total / (def.targetSets * def.maxReps))
+          ? Math.min(1, total / (targetSets * def.maxReps))
           : 0.65,
     };
   }
@@ -219,8 +225,8 @@ export function computeProgressionForExercise(
   // Weighted exercises with a rep/time ceiling
   if (def.maxReps !== null) {
     const allHitCeiling =
-      activeSets.length >= def.targetSets && activeSets.every((r) => r >= def.maxReps!);
-    const totalTargetCeiling = def.targetSets * def.maxReps;
+      activeSets.length >= targetSets && activeSets.every((r) => r >= def.maxReps!);
+    const totalTargetCeiling = targetSets * def.maxReps;
     const clampedSum = activeSets.reduce((sum, r) => sum + Math.min(r, def.maxReps!), 0);
     const missingToCeiling = Math.max(0, totalTargetCeiling - clampedSum);
     const ratio = Math.min(1, clampedSum / totalTargetCeiling);
@@ -228,7 +234,7 @@ export function computeProgressionForExercise(
     if (allHitCeiling) {
       const nextWeight = latest.weightKg + 2;
       const resetNote = def.minReps
-        ? `reset to ${def.targetSets}×${def.minReps} ${unit}`
+        ? `reset to ${targetSets}×${def.minReps} ${unit}`
         : `build back up`;
       return {
         exerciseId: def.id,
@@ -239,7 +245,7 @@ export function computeProgressionForExercise(
         lastWeightKg: latest.weightKg,
         recommendedWeightKg: nextWeight,
         lastSets: activeSets,
-        targetSets: def.targetSets,
+        targetSets,
         minReps: def.minReps,
         maxReps: def.maxReps,
         isTimed: def.isTimed,
@@ -250,7 +256,7 @@ export function computeProgressionForExercise(
       };
     }
 
-    if (missingToCeiling <= 2 && activeSets.length >= def.targetSets) {
+    if (missingToCeiling <= 2 && activeSets.length >= targetSets) {
       const nextWeight = latest.weightKg + 2;
       return {
         exerciseId: def.id,
@@ -261,13 +267,13 @@ export function computeProgressionForExercise(
         lastWeightKg: latest.weightKg,
         recommendedWeightKg: latest.weightKg,
         lastSets: activeSets,
-        targetSets: def.targetSets,
+        targetSets,
         minReps: def.minReps,
         maxReps: def.maxReps,
         isTimed: def.isTimed,
         isBodyweight: false,
         headline: `${missingToCeiling} ${unit === 'sec' ? 'sec' : missingToCeiling === 1 ? 'rep' : 'reps'} from ${nextWeight} kg`,
-        detail: `Last ${setsString} @ ${latest.weightKg} kg — hit ${def.targetSets}×${def.maxReps} to unlock ${nextWeight} kg`,
+        detail: `Last ${setsString} @ ${latest.weightKg} kg — hit ${targetSets}×${def.maxReps} to unlock ${nextWeight} kg`,
         progressRatio: ratio,
       };
     }
@@ -281,13 +287,13 @@ export function computeProgressionForExercise(
       lastWeightKg: latest.weightKg,
       recommendedWeightKg: latest.weightKg,
       lastSets: activeSets,
-      targetSets: def.targetSets,
+      targetSets,
       minReps: def.minReps,
       maxReps: def.maxReps,
       isTimed: def.isTimed,
       isBodyweight: false,
       headline: `Hold ${latest.weightKg} kg (${setsString})`,
-      detail: `Build toward ${def.targetSets}×${def.maxReps} ${unit} @ ${latest.weightKg} kg`,
+      detail: `Build toward ${targetSets}×${def.maxReps} ${unit} @ ${latest.weightKg} kg`,
       progressRatio: ratio,
     };
   }
@@ -301,7 +307,7 @@ export function computeProgressionForExercise(
     lastWeightKg: latest.weightKg,
     recommendedWeightKg: latest.weightKg,
     lastSets: activeSets,
-    targetSets: def.targetSets,
+    targetSets,
     minReps: def.minReps,
     maxReps: def.maxReps,
     isTimed: def.isTimed,
@@ -315,9 +321,11 @@ export function computeProgressionForExercise(
 export function checkLiveSetCeilingReached(
   def: ExerciseDefinition,
   sets: [number | null, number | null, number | null],
+  targetSetsOverride?: number,
 ): boolean {
   if (def.maxReps === null || def.isBodyweight) return false;
-  const relevant = sets.slice(0, def.targetSets);
+  const targetSets = targetSetsOverride ?? def.targetSets;
+  const relevant = sets.slice(0, targetSets);
   return relevant.every((val) => val !== null && val >= def.maxReps!);
 }
 
