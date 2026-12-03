@@ -89,6 +89,7 @@ const SHORT_EXERCISE_NAMES: Record<string, string> = {
   'lateral-raises': 'Lateral Raises',
   'weighted-db-crunches': 'Crunches',
   'table-inverted-rows': 'Table Rows',
+  'close-grip-push-ups': 'Close-Grip Push-ups',
   'half-kneeling-ohp': 'OHP',
   'dumbbell-rdls': 'RDLs',
   'hammer-curls': 'Hammer Curls',

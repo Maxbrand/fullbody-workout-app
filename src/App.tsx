@@ -90,6 +90,33 @@ function hydrateActiveDraft(
       nextExercises[id] = exDraft;
     }
   }
+  const sessionExercises = SESSIONS[rawDraft.sessionId]?.exercises ?? [];
+  for (const ex of sessionExercises) {
+    if (!nextExercises[ex.id]) {
+      const resolved = resolveExerciseAtLevel(ex, settings.exerciseLevels);
+      const effectiveSets = getEffectiveTargetSets(resolved, rawDraft.mainSetCount);
+      const targets = computeNextSessionSetTargets(
+        ex,
+        entries,
+        rawDraft.mainSetCount,
+        settings.exerciseLevels,
+        settings.exerciseWeights,
+      );
+      nextExercises[resolved.id] = {
+        exerciseId: resolved.id,
+        name: resolved.name,
+        grouping: resolved.grouping,
+        targetSets: effectiveSets,
+        sets: targets.targetReps,
+        completedSets: [false, false, false],
+        weightKg: resolved.isBodyweight ? 0 : Math.max(NUOBELL_MIN_KG, targets.weightKg),
+        rpe: null,
+        notes: '',
+        skipped: rawDraft.expressMode && resolved.grouping === 'Finisher',
+      };
+      changed = true;
+    }
+  }
   return changed ? { ...rawDraft, exercises: nextExercises } : rawDraft;
 }
 

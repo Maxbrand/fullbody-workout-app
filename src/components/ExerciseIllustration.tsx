@@ -91,6 +91,36 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
         caption: 'Overhand grip on sturdy table edge · knees bent · chest to edge',
       };
 
+    case 'close-grip-push-ups':
+      if (level === 2) {
+        return {
+          title: 'Feet-Elevated Close-Grip Push-up Form',
+          caption: 'Feet on chair · narrow hands · elbows tucked to ribs',
+        };
+      }
+      if (level === 3) {
+        return {
+          title: 'Deficit Close-Grip Push-up Form',
+          caption: 'Narrow Nuobell handles + feet up · deep stretch, elbows tucked',
+        };
+      }
+      if (level === 4) {
+        return {
+          title: 'Paused Feet-Elevated Close-Grip Push-up Form',
+          caption: '2s bottom pause · narrow grip · elbows tucked tight',
+        };
+      }
+      if (level >= 5) {
+        return {
+          title: 'Weighted Close-Grip Push-up Form',
+          caption: 'Loaded backpack · feet elevated · narrow triceps press',
+        };
+      }
+      return {
+        title: 'Close-Grip Push-up Form',
+        caption: 'Hands inside shoulder width · elbows tucked tight to ribs',
+      };
+
     case 'half-kneeling-ohp':
       return {
         title: 'Half-Kneeling Overhead Press Form',
@@ -628,6 +658,133 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
           </text>
           <text x="200" y="102" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
             CHEST UP
+          </text>
+        </g>
+      );
+    }
+
+    case 'close-grip-push-ups': {
+      const elevated = level >= 2;
+      const deficit = level === 3;
+      const paused = level === 4;
+      const weighted = level >= 5;
+      const handY = deficit ? 121 : 130;
+
+      if (!elevated) {
+        return (
+          <g>
+            {/* Dashed bottom position */}
+            <line
+              x1="58"
+              y1="126"
+              x2="188"
+              y2="112"
+              stroke="var(--text-muted)"
+              strokeWidth="2.5"
+              strokeDasharray="4 4"
+              opacity="0.45"
+              strokeLinecap="round"
+            />
+            {/* Horizontal plank */}
+            <line
+              x1="58"
+              y1="126"
+              x2="186"
+              y2="86"
+              stroke="var(--text)"
+              strokeWidth="4.5"
+              strokeLinecap="round"
+            />
+            {/* Tucked elbow triceps push-up arm path */}
+            <polyline
+              points="182,88 164,108 184,130"
+              fill="none"
+              stroke="var(--text)"
+              strokeWidth="3.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+            <circle cx="201" cy="79" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
+            <path
+              d="M 224 76 L 224 118"
+              fill="none"
+              stroke="var(--session-b)"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              markerStart={`url(#arrow-b-${uid})`}
+              markerEnd={`url(#arrow-b-${uid})`}
+            />
+            <text x="150" y="64" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
+              ELBOWS TUCKED
+            </text>
+          </g>
+        );
+      }
+
+      return (
+        <g>
+          {/* Chair elevation on left */}
+          <g stroke="var(--text-muted)" strokeWidth="2" fill="none">
+            <rect x="26" y="92" width="44" height="6" rx="2" fill="var(--border)" stroke="none" />
+            <line x1="31" y1="98" x2="31" y2="130" />
+            <line x1="65" y1="98" x2="65" y2="130" />
+          </g>
+          {deficit && (
+            <g fill="var(--text-muted)">
+              <rect x="176" y="121" width="16" height="9" rx="2" />
+            </g>
+          )}
+          {/* Dashed bottom position */}
+          <line
+            x1="54"
+            y1="91"
+            x2="184"
+            y2="112"
+            stroke="var(--text-muted)"
+            strokeWidth="2.5"
+            strokeDasharray="4 4"
+            opacity="0.45"
+            strokeLinecap="round"
+          />
+          {/* Solid top plank */}
+          <line
+            x1="54"
+            y1="91"
+            x2="188"
+            y2="84"
+            stroke="var(--text)"
+            strokeWidth="4.5"
+            strokeLinecap="round"
+          />
+          {/* Tucked arm path */}
+          <polyline
+            points={`182,84 166,105 184,${handY}`}
+            fill="none"
+            stroke="var(--text)"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <circle cx="204" cy="79" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
+          {weighted && (
+            <rect x="128" y="72" width="34" height="12" rx="4" fill="var(--amber)" opacity="0.85" />
+          )}
+          <path
+            d="M 226 76 L 226 116"
+            fill="none"
+            stroke="var(--session-b)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            markerStart={`url(#arrow-b-${uid})`}
+            markerEnd={`url(#arrow-b-${uid})`}
+          />
+          {paused && (
+            <text x="234" y="100" fontSize="9.5" fill="var(--amber)" fontWeight="700">
+              2s
+            </text>
+          )}
+          <text x="148" y="60" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
+            ELBOWS TUCKED
           </text>
         </g>
       );
