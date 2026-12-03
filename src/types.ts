@@ -158,8 +158,6 @@ export interface HealthSnapshot {
   syncedAt: string;
   stepsToday: number | null;
   steps7dAvg: number | null;
-  sleepLastMin: number | null;
-  restingHrBpm: number | null;
   weightKg: number | null;
   recentActivities: HealthActivity[];
 }

@@ -8,6 +8,7 @@ import {
 import {
   ExerciseDefinition,
   ProgressionStatus,
+  ScheduleMode,
   SessionId,
   WorkoutKPIs,
   WorkoutLogEntry,
@@ -205,7 +206,10 @@ export function getPlannedEntriesForDate(entries: WorkoutLogEntry[]): {
   };
 }
 
-export function getRecommendedNextSession(entries: WorkoutLogEntry[]): {
+export function getRecommendedNextSession(
+  entries: WorkoutLogEntry[],
+  scheduleMode: ScheduleMode = '2x',
+): {
   sessionId: SessionId;
   reason: string;
   plannedDate?: string;
@@ -224,14 +228,24 @@ export function getRecommendedNextSession(entries: WorkoutLogEntry[]): {
     .sort((a, b) => b.date.localeCompare(a.date));
 
   if (completed.length === 0) {
-    return { sessionId: 'A', reason: 'Start with Session A' };
+    const dayOfWeek = new Date().getDay(); // 0=Sun .. 6=Sat
+    if (scheduleMode === '2x') {
+      if (dayOfWeek >= 4) {
+        return { sessionId: 'B', reason: 'Friday slot · 2x/wk Tue & Fri plan' };
+      }
+      return { sessionId: 'A', reason: 'Tuesday slot · 2x/wk Tue & Fri plan' };
+    }
+    if (dayOfWeek === 3 || dayOfWeek === 4) {
+      return { sessionId: 'B', reason: 'Midweek slot · 3x/wk A-B-A plan' };
+    }
+    return { sessionId: 'A', reason: 'Next slot · 3x/wk A-B-A plan' };
   }
 
   const lastSession = completed[0].session;
   const nextId: SessionId = lastSession === 'Session A' ? 'B' : 'A';
   return {
     sessionId: nextId,
-    reason: `Alternating after ${lastSession} on ${completed[0].date}`,
+    reason: `Next up after ${lastSession} (${completed[0].date})`,
   };
 }
 

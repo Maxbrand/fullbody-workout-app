@@ -13,7 +13,6 @@ import {
 } from 'lucide-react';
 import { ALL_UNIQUE_EXERCISES, SPREADSHEET_URL } from '../data/sheetData';
 import { AppSettings, HealthSnapshot, WorkoutLogEntry } from '../types';
-import { formatDurationMinutes } from '../utils/healthSync';
 import {
   computeKPIs,
   computeProgressionForExercise,
@@ -216,15 +215,11 @@ export function HistoryView({
               </strong>
             </div>
             <div>
-              <span className="kpi-label">Sleep</span>
+              <span className="kpi-label">7d Avg</span>
               <strong className="tabular-nums" style={{ fontSize: 15 }}>
-                {formatDurationMinutes(healthData.sleepLastMin)}
-              </strong>
-            </div>
-            <div>
-              <span className="kpi-label">Resting HR</span>
-              <strong className="tabular-nums" style={{ fontSize: 15 }}>
-                {healthData.restingHrBpm !== null ? `${healthData.restingHrBpm} bpm` : '—'}
+                {healthData.steps7dAvg !== null
+                  ? healthData.steps7dAvg.toLocaleString('en-US')
+                  : '—'}
               </strong>
             </div>
             <div>

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
@@ -29,7 +29,7 @@ import {
   SessionId,
   WorkoutLogEntry,
 } from '../types';
-import { formatDurationMinutes, getRecentRunHint } from '../utils/healthSync';
+import { getHealthTrainingSuggestion } from '../utils/healthSync';
 import {
   checkLiveSetCeilingReached,
   clampNuobellWeight,
@@ -81,6 +81,24 @@ interface WorkoutViewProps {
 const GROUPINGS: GroupingType[] = ['Superset 1', 'Superset 2', 'Finisher'];
 const RPE_OPTIONS = [7, 7.5, 8, 8.5, 9, 9.5, 10];
 
+const SHORT_EXERCISE_NAMES: Record<string, string> = {
+  'feet-elevated-push-ups': 'Push-ups',
+  'single-arm-db-row': 'Row',
+  'bulgarian-split-squats': 'Split Squats',
+  'db-bicep-curls': 'Bicep Curls',
+  'lateral-raises': 'Lateral Raises',
+  'weighted-db-crunches': 'Crunches',
+  'table-inverted-rows': 'Table Rows',
+  'half-kneeling-ohp': 'OHP',
+  'dumbbell-rdls': 'RDLs',
+  'hammer-curls': 'Hammer Curls',
+  'reverse-crunches': 'Reverse Crunches',
+};
+
+function shortExerciseName(ex: ExerciseDefinition): string {
+  return SHORT_EXERCISE_NAMES[ex.id] ?? ex.name;
+}
+
 function formatElapsed(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
   const s = totalSeconds % 60;
@@ -106,16 +124,29 @@ export function WorkoutView({
   onStartRestTimer,
   onShowToast,
 }: WorkoutViewProps) {
-  const recommendation = useMemo(() => getRecommendedNextSession(entries), [entries]);
+  const recommendation = useMemo(
+    () => getRecommendedNextSession(entries, settings.scheduleMode),
+    [entries, settings.scheduleMode],
+  );
   const plannedBatch = useMemo(() => getPlannedEntriesForDate(entries), [entries]);
 
-  const [selectedSession, setSelectedSession] = useState<SessionId>(recommendation.sessionId);
+  const [manualSessionOverride, setManualSessionOverride] = useState<SessionId | null>(null);
+  const selectedSession = manualSessionOverride ?? recommendation.sessionId;
   const [expressMode, setExpressMode] = useState(false);
   const [activeBlock, setActiveBlock] = useState<GroupingType>('Superset 1');
+  const [upNextTarget, setUpNextTarget] = useState<{
+    exerciseId: string;
+    setIdx: number;
+  } | null>(null);
+  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
   const [infoExercise, setInfoExercise] = useState<ExerciseDefinition | null>(null);
   const [showFinishDialog, setShowFinishDialog] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
   const [syncToHealth, setSyncToHealth] = useState(true);
+
+  useEffect(() => {
+    setManualSessionOverride(null);
+  }, [recommendation.sessionId]);
 
   const sessionDef = SESSIONS[selectedSession];
 
@@ -136,8 +167,13 @@ export function WorkoutView({
   useEffect(() => {
     if (activeDraft) {
       setActiveBlock('Superset 1');
+      setUpNextTarget(null);
     }
   }, [activeDraft?.startedAt]);
+
+  useEffect(() => {
+    setUpNextTarget(null);
+  }, [activeBlock]);
 
   // Launchpad (Pre-Workout)
   if (!activeDraft) {
@@ -145,23 +181,11 @@ export function WorkoutView({
       ? sessionDef.exercises.filter((e) => e.grouping !== 'Finisher')
       : sessionDef.exercises;
 
-    const runHint = getRecentRunHint(healthData);
-    const readinessParts: string[] = [];
-    if (healthData?.sleepLastMin) {
-      readinessParts.push(`Sleep ${formatDurationMinutes(healthData.sleepLastMin)}`);
-    }
-    if (healthData?.restingHrBpm) {
-      readinessParts.push(`RHR ${healthData.restingHrBpm} bpm`);
-    }
-    if (runHint) {
-      readinessParts.push(runHint);
-    } else if (healthData?.stepsToday !== null && healthData?.stepsToday !== undefined) {
-      readinessParts.push(`${healthData.stepsToday.toLocaleString('en-US')} steps`);
-    }
+    const healthHint = getHealthTrainingSuggestion(healthData);
 
     return (
       <div className="stack-gap">
-        {healthData && readinessParts.length > 0 && (
+        {healthData && healthHint && (
           <button
             type="button"
             className="health-pill-bar"
@@ -170,7 +194,7 @@ export function WorkoutView({
             <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
               <Activity size={14} style={{ color: 'var(--session-a)', flexShrink: 0 }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {readinessParts.join(' · ')}
+                {healthHint}
               </span>
             </span>
             {healthData.source === 'sample' && (
@@ -193,7 +217,7 @@ export function WorkoutView({
                   role="radio"
                   aria-checked={isSelected}
                   className={`segmented-btn ${isSelected ? `is-active-${id.toLowerCase()}` : ''}`}
-                  onClick={() => setSelectedSession(id)}
+                  onClick={() => setManualSessionOverride(id)}
                 >
                   <span>Session {id}</span>
                   {isRec && <span className="rec-dot" title="Recommended next" aria-label="Recommended" />}
@@ -214,6 +238,9 @@ export function WorkoutView({
                 ? '~20–25 min'
                 : sessionDef.duration}
             </p>
+            {selectedSession === recommendation.sessionId && (
+              <p className="rec-reason">{recommendation.reason}</p>
+            )}
           </div>
 
           <div className="clean-list">
@@ -375,15 +402,62 @@ export function WorkoutView({
     }));
   };
 
+  const computeNextSupersetTarget = (
+    completedExId: string,
+    updatedCompletedForEx: [boolean, boolean, boolean],
+  ): {
+    exerciseId: string | null;
+    setIdx: number;
+    label: string;
+    shouldJump: boolean;
+  } => {
+    const paired = blockExercises.find((e) => e.id !== completedExId);
+    if (paired) {
+      const pairedDraft = activeDraft.exercises[paired.id];
+      const pairedTargetSets = pairedDraft?.targetSets ?? paired.targetSets;
+      const pairedNextIdx = pairedDraft
+        ? pairedDraft.completedSets.slice(0, pairedTargetSets).findIndex((c) => !c)
+        : -1;
+      if (pairedNextIdx >= 0) {
+        return {
+          exerciseId: paired.id,
+          setIdx: pairedNextIdx,
+          label: `Next: ${shortExerciseName(paired)}, Set ${pairedNextIdx + 1}`,
+          shouldJump: true,
+        };
+      }
+    }
+
+    const currentEx = blockExercises.find((e) => e.id === completedExId);
+    const currentDraft = activeDraft.exercises[completedExId];
+    const currentTargetSets = currentDraft?.targetSets ?? currentEx?.targetSets ?? 3;
+    const sameNextIdx = updatedCompletedForEx.slice(0, currentTargetSets).findIndex((c) => !c);
+    if (sameNextIdx >= 0 && currentEx) {
+      return {
+        exerciseId: completedExId,
+        setIdx: sameNextIdx,
+        label: `Next: ${shortExerciseName(currentEx)}, Set ${sameNextIdx + 1}`,
+        shouldJump: false,
+      };
+    }
+
+    return {
+      exerciseId: null,
+      setIdx: -1,
+      label: nextBlock ? `${currentBlock} done · Next: ${nextBlock}` : 'All sets done · Ready to finish!',
+      shouldJump: false,
+    };
+  };
+
   const handleToggleSetComplete = (exDef: ExerciseDefinition, setIdx: number) => {
     const draftEx = activeDraft.exercises[exDef.id];
     if (!draftEx) return;
     const willComplete = !draftEx.completedSets[setIdx];
 
-    updateExerciseDraft(exDef.id, (cur) => {
-      const nextCompleted = [...cur.completedSets] as [boolean, boolean, boolean];
-      nextCompleted[setIdx] = willComplete;
+    const nextCompleted = [...draftEx.completedSets] as [boolean, boolean, boolean];
+    nextCompleted[setIdx] = willComplete;
 
+    updateExerciseDraft(exDef.id, (cur) => {
       const nextSets = [...cur.sets] as [number | null, number | null, number | null];
       if (willComplete && nextSets[setIdx] === null) {
         nextSets[setIdx] = exDef.minReps ?? 8;
@@ -398,7 +472,19 @@ export function WorkoutView({
 
     if (willComplete) {
       const restSec = exDef.restSeconds || settings.defaultRestSeconds;
-      onStartRestTimer(restSec, `${exDef.name} · Set ${setIdx + 1}`);
+      const next = computeNextSupersetTarget(exDef.id, nextCompleted);
+      onStartRestTimer(restSec, next.label);
+      setUpNextTarget(
+        next.exerciseId && next.setIdx >= 0
+          ? { exerciseId: next.exerciseId, setIdx: next.setIdx }
+          : null,
+      );
+      if (next.shouldJump && next.exerciseId) {
+        const targetId = next.exerciseId;
+        window.setTimeout(() => {
+          cardRefs.current[targetId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }, 80);
+      }
     }
   };
 
@@ -535,12 +621,20 @@ export function WorkoutView({
               type="button"
               role="tab"
               aria-selected={currentBlock === grp}
-              className={`block-tab-btn ${currentBlock === grp ? 'is-active' : ''}`}
+              className={`block-tab-btn ${currentBlock === grp ? 'is-active' : ''} ${
+                isComplete ? 'is-done' : ''
+              }`}
               onClick={() => setActiveBlock(grp)}
             >
               <span>{grp}</span>
               <span className="block-tab-count tabular-nums">
-                {isComplete ? <Check size={12} /> : `${grpDone}/${grpTotal}`}
+                {isComplete ? (
+                  <span className="block-tab-tick" aria-label="Completed">
+                    <Check size={12} strokeWidth={2.75} />
+                  </span>
+                ) : (
+                  `${grpDone}/${grpTotal}`
+                )}
               </span>
             </button>
           );
@@ -568,16 +662,21 @@ export function WorkoutView({
           exDef.isBodyweight && exDef.progressionLadder && exDef.currentLevel < exDef.maxLevel,
         );
 
+        const isUpNextCard = Boolean(upNextTarget?.exerciseId === exDef.id && !allDone);
+
         return (
           <article
             key={exDef.id}
+            ref={(el) => {
+              cardRefs.current[exDef.id] = el;
+            }}
             className={`exercise-card ${allDone ? 'is-complete' : ''} ${
               hitCeilingLive ? 'is-ceiling-celebration' : ''
-            }`}
+            } ${isUpNextCard ? 'is-up-next' : ''}`}
           >
             <div className="exercise-head">
               <div style={{ minWidth: 0 }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <h3 className="exercise-name">{exDef.name}</h3>
                   <button
                     type="button"
@@ -587,17 +686,79 @@ export function WorkoutView({
                   >
                     <HelpCircle size={15} />
                   </button>
+                  {isUpNextCard && upNextTarget && (
+                    <span className="badge badge-b">Up next · Set {upNextTarget.setIdx + 1}</span>
+                  )}
                 </div>
                 <p className="exercise-sub">
                   {exDef.repRangeLabel}
                   {!exDef.isBodyweight ? ` · ${formatDumbbellSetup(exDef)}` : ''}
                   {exDef.progressionLadder ? ` · Lvl ${exDef.currentLevel}/${exDef.maxLevel}` : ''}
-                  {status?.lastSets.length
-                    ? ` · Last ${status.lastSets.join('/')}${
-                        status.lastWeightKg ? ` @ ${formatWeight(status.lastWeightKg)} kg` : ''
-                      }`
-                    : ''}
                 </p>
+                {status?.lastSets.length ? (
+                  <div className="exercise-last-line tabular-nums">
+                    Last: {status.lastSets.join(', ')}{' '}
+                    {exDef.isBodyweight
+                      ? '(BW)'
+                      : status.lastWeightKg
+                      ? `@ ${formatWeight(status.lastWeightKg)} kg`
+                      : ''}
+                  </div>
+                ) : null}
+                {!hitCeilingLive && (
+                  <>
+                    {status?.state === 'level_up' && !exDef.isBodyweight && status.recommendedWeightKg && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                        <span className="badge badge-a">
+                          Ready to go up! Try {formatWeight(status.recommendedWeightKg)} kg
+                        </span>
+                        {draftEx.weightKg < status.recommendedWeightKg && (
+                          <button
+                            type="button"
+                            className="chip-btn is-active"
+                            onClick={() =>
+                              updateExerciseDraft(exDef.id, (cur) => ({
+                                ...cur,
+                                weightKg: status.recommendedWeightKg!,
+                              }))
+                            }
+                          >
+                            Try {formatWeight(status.recommendedWeightKg)} kg
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {status?.state === 'level_up' && exDef.isBodyweight && hasNextLevel && (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                        <span className="badge badge-a">
+                          Ready for Lvl {exDef.currentLevel + 1}!
+                        </span>
+                        <button
+                          type="button"
+                          className="chip-btn is-active"
+                          onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                        >
+                          Level Up
+                        </button>
+                      </div>
+                    )}
+                    {status?.state === 'close' && (
+                      <div style={{ marginTop: 6 }}>
+                        <span className="badge badge-amber">{status.headline}</span>
+                      </div>
+                    )}
+                    {status?.state !== 'level_up' &&
+                      !exDef.isBodyweight &&
+                      status?.lastWeightKg &&
+                      draftEx.weightKg > status.lastWeightKg && (
+                        <div style={{ marginTop: 6 }}>
+                          <span className="badge badge-a">
+                            Stepped up! Trying {formatWeight(draftEx.weightKg)} kg
+                          </span>
+                        </div>
+                      )}
+                  </>
+                )}
                 {hitCeilingLive && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                     {exDef.isBodyweight ? (
@@ -719,10 +880,20 @@ export function WorkoutView({
             <div className="sets-list">
               {Array.from({ length: targetSets }).map((_, setIdx) => {
                 const isChecked = draftEx.completedSets[setIdx];
+                const isUpNextSet = Boolean(
+                  !isChecked &&
+                    upNextTarget?.exerciseId === exDef.id &&
+                    upNextTarget.setIdx === setIdx,
+                );
                 const val = draftEx.sets[setIdx];
                 const stepAmount = exDef.isTimed ? 5 : 1;
                 return (
-                  <div key={setIdx} className={`set-row ${isChecked ? 'is-done' : ''}`}>
+                  <div
+                    key={setIdx}
+                    className={`set-row ${isChecked ? 'is-done' : ''} ${
+                      isUpNextSet ? 'is-up-next-set' : ''
+                    }`}
+                  >
                     <span className="set-label">Set {setIdx + 1}</span>
                     <div className="rep-stepper">
                       <button

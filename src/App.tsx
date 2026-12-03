@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BookOpen, Dumbbell, History } from 'lucide-react';
-import { DEFAULT_SETTINGS, INITIAL_LOG_ENTRIES, SESSIONS } from './data/sheetData';
+import {
+  DEFAULT_SETTINGS,
+  INITIAL_LOG_ENTRIES,
+  NUOBELL_MIN_KG,
+  SESSIONS,
+} from './data/sheetData';
 import { HealthSyncDialog } from './components/HealthSyncDialog';
 import { HistoryView } from './components/HistoryView';
 import { PlanView } from './components/PlanView';
@@ -30,6 +35,7 @@ import {
   computeNextSessionSetTargets,
   getEffectiveTargetSets,
   getExerciseDefinition,
+  getWorkingWeightKg,
   resolveExerciseAtLevel,
   todayISO,
 } from './utils/progression';
@@ -49,23 +55,54 @@ function loadJSON<T>(key: string, fallback: T): T {
   }
 }
 
+function loadInitialEntries(): WorkoutLogEntry[] {
+  const loaded = loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES);
+  return loaded.filter((e) => !e.id.startsWith('seed-'));
+}
+
+function loadInitialSettings(): AppSettings {
+  const loaded = loadJSON<Partial<AppSettings>>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS);
+  return {
+    ...DEFAULT_SETTINGS,
+    ...loaded,
+    exerciseLevels: loaded.exerciseLevels ?? {},
+    exerciseWeights: loaded.exerciseWeights ?? {},
+  };
+}
+
+function hydrateActiveDraft(
+  rawDraft: ActiveWorkoutDraft | null,
+  settings: AppSettings,
+  entries: WorkoutLogEntry[],
+): ActiveWorkoutDraft | null {
+  if (!rawDraft) return null;
+  let changed = false;
+  const nextExercises: Record<string, ActiveExerciseDraft> = {};
+  for (const [id, exDraft] of Object.entries(rawDraft.exercises)) {
+    const def = getExerciseDefinition(id, rawDraft.sessionId);
+    if (def && !def.isBodyweight && (!exDraft.weightKg || exDraft.weightKg <= 0)) {
+      nextExercises[id] = {
+        ...exDraft,
+        weightKg: getWorkingWeightKg(def, settings.exerciseWeights, entries),
+      };
+      changed = true;
+    } else {
+      nextExercises[id] = exDraft;
+    }
+  }
+  return changed ? { ...rawDraft, exercises: nextExercises } : rawDraft;
+}
+
 export function App() {
   const [tab, setTab] = useState<NavTab>('workout');
-  const [entries, setEntries] = useState<WorkoutLogEntry[]>(() => {
-    const loaded = loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES);
-    return loaded.filter((e) => !e.id.startsWith('seed-'));
-  });
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    const loaded = loadJSON<Partial<AppSettings>>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS);
-    return {
-      ...DEFAULT_SETTINGS,
-      ...loaded,
-      exerciseLevels: loaded.exerciseLevels ?? {},
-      exerciseWeights: loaded.exerciseWeights ?? {},
-    };
-  });
+  const [entries, setEntries] = useState<WorkoutLogEntry[]>(loadInitialEntries);
+  const [settings, setSettings] = useState<AppSettings>(loadInitialSettings);
   const [activeDraft, setActiveDraft] = useState<ActiveWorkoutDraft | null>(() =>
-    loadJSON<ActiveWorkoutDraft | null>(STORAGE_DRAFT_KEY, null),
+    hydrateActiveDraft(
+      loadJSON<ActiveWorkoutDraft | null>(STORAGE_DRAFT_KEY, null),
+      loadInitialSettings(),
+      loadInitialEntries(),
+    ),
   );
   const [healthData, setHealthData] = useState<HealthSnapshot | null>(() =>
     loadJSON<HealthSnapshot | null>(STORAGE_HEALTH_KEY, null),
@@ -360,7 +397,10 @@ export function App() {
           )
         : undefined;
 
-      const startWeight = plannedMatch ? plannedMatch.weightKg : targets.weightKg;
+      const startWeight =
+        plannedMatch && plannedMatch.weightKg > 0
+          ? clampNuobellWeight(plannedMatch.weightKg)
+          : targets.weightKg;
 
       exerciseDrafts[resolved.id] = {
         exerciseId: resolved.id,
@@ -369,7 +409,7 @@ export function App() {
         targetSets: effectiveSets,
         sets: targets.targetReps,
         completedSets: [false, false, false],
-        weightKg: resolved.isBodyweight ? 0 : startWeight,
+        weightKg: resolved.isBodyweight ? 0 : Math.max(NUOBELL_MIN_KG, startWeight),
         rpe: null,
         notes: plannedMatch?.notes ?? '',
         skipped: expressMode && resolved.grouping === 'Finisher',

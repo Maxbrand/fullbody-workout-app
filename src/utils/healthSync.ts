@@ -5,7 +5,6 @@ const HEALTH_API_BASE = 'https://health.googleapis.com/v4/users/me/dataTypes';
 const OAUTH_SCOPES = [
   'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly',
   'https://www.googleapis.com/auth/googlehealth.activity_and_fitness.writeonly',
-  'https://www.googleapis.com/auth/googlehealth.sleep.readonly',
   'https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly',
 ];
 
@@ -218,7 +217,7 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
   const todayKey = toLocalDateKey(now.toISOString());
   const warnings: string[] = [];
 
-  const [stepsRes, sleepRes, rhrRes, weightRes, exerciseRes] = await Promise.allSettled([
+  const [stepsRes, weightRes, exerciseRes] = await Promise.allSettled([
     healthFetch(accessToken, 'steps/dataPoints:rollUp', {
       method: 'POST',
       body: JSON.stringify({
@@ -229,16 +228,6 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
         windowSize: '86400s',
       }),
     }),
-    healthFetch(accessToken, 'sleep/dataPoints:reconcile', {
-      method: 'POST',
-      body: JSON.stringify({
-        range: {
-          startTime: sevenDaysAgo.toISOString(),
-          endTime: now.toISOString(),
-        },
-      }),
-    }).catch(() => healthFetch(accessToken, 'sleep/dataPoints?pageSize=20')),
-    healthFetch(accessToken, 'daily-resting-heart-rate/dataPoints?pageSize=14'),
     healthFetch(accessToken, 'weight/dataPoints?pageSize=14'),
     healthFetch(
       accessToken,
@@ -269,47 +258,6 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
     }
   } else {
     warnings.push(`Steps: ${stepsRes.reason instanceof Error ? stepsRes.reason.message : 'unavailable'}`);
-  }
-
-  let sleepLastMin: number | null = null;
-  if (sleepRes.status === 'fulfilled') {
-    const pts =
-      (sleepRes.value.reconciledDataPoints as Array<Record<string, unknown>> | undefined) ??
-      (sleepRes.value.dataPoints as Array<Record<string, unknown>> | undefined) ??
-      [];
-    const sorted = [...pts].sort((a, b) => {
-      const sa = ((a.sleep as Record<string, unknown>)?.interval as Record<string, unknown>)?.endTime;
-      const sb = ((b.sleep as Record<string, unknown>)?.interval as Record<string, unknown>)?.endTime;
-      return String(sb || '').localeCompare(String(sa || ''));
-    });
-    const latest = sorted[0];
-    if (latest) {
-      const sleepObj = (latest.sleep as Record<string, unknown>) ?? latest;
-      const summary = sleepObj.summary as Record<string, unknown> | undefined;
-      sleepLastMin =
-        parseIsoDurationMin(summary?.minutesAsleep) ??
-        asNumber(summary?.minutesAsleep) ??
-        parseIsoDurationMin(sleepObj.duration) ??
-        extractIntervalMinutes(sleepObj.interval as Record<string, unknown> | undefined);
-    }
-  } else {
-    warnings.push(`Sleep: ${sleepRes.reason instanceof Error ? sleepRes.reason.message : 'unavailable'}`);
-  }
-
-  let restingHrBpm: number | null = null;
-  if (rhrRes.status === 'fulfilled') {
-    const pts = (rhrRes.value.dataPoints as Array<Record<string, unknown>> | undefined) ?? [];
-    const latest = pts.at(-1);
-    if (latest) {
-      const rhrObj = (latest.dailyRestingHeartRate as Record<string, unknown>) ?? latest;
-      restingHrBpm =
-        asNumber(rhrObj.beatsPerMinute) ??
-        asNumber(rhrObj.bpm) ??
-        asNumber(rhrObj.value);
-      if (restingHrBpm !== null) restingHrBpm = Math.round(restingHrBpm);
-    }
-  } else {
-    warnings.push(`Resting HR: ${rhrRes.reason instanceof Error ? rhrRes.reason.message : 'unavailable'}`);
   }
 
   let weightKg: number | null = null;
@@ -372,8 +320,6 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
       syncedAt: now.toISOString(),
       stepsToday,
       steps7dAvg,
-      sleepLastMin,
-      restingHrBpm,
       weightKg,
       recentActivities: recentActivities.slice(0, 8),
     },
@@ -430,7 +376,6 @@ export function parseGoogleTakeoutCSV(csvText: string): HealthSnapshot {
   const dateIdx = headers.findIndex((h) => h.includes('date'));
   const stepsIdx = headers.findIndex((h) => h.includes('step'));
   const weightIdx = headers.findIndex((h) => h.includes('weight'));
-  const hrIdx = headers.findIndex((h) => h.includes('heart rate'));
   const distIdx = headers.findIndex((h) => h.includes('distance'));
   const runIdx = headers.findIndex((h) => h.includes('running'));
 
@@ -441,7 +386,6 @@ export function parseGoogleTakeoutCSV(csvText: string): HealthSnapshot {
   const stepCounts: number[] = [];
   let stepsToday: number | null = null;
   let weightKg: number | null = null;
-  let restingHrBpm: number | null = null;
   const recentActivities: HealthSnapshot['recentActivities'] = [];
 
   for (let i = 1; i < lines.length; i++) {
@@ -457,9 +401,6 @@ export function parseGoogleTakeoutCSV(csvText: string): HealthSnapshot {
 
     const w = weightIdx !== -1 ? parseNum(cols[weightIdx]) : null;
     if (w !== null && w > 0) weightKg = Math.round(w * 10) / 10;
-
-    const hr = hrIdx !== -1 ? parseNum(cols[hrIdx]) : null;
-    if (hr !== null && hr > 0) restingHrBpm = Math.round(hr);
 
     const runMs = runIdx !== -1 ? parseNum(cols[runIdx]) : null;
     const distM = distIdx !== -1 ? parseNum(cols[distIdx]) : null;
@@ -484,8 +425,6 @@ export function parseGoogleTakeoutCSV(csvText: string): HealthSnapshot {
     syncedAt: new Date().toISOString(),
     stepsToday,
     steps7dAvg,
-    sleepLastMin: null,
-    restingHrBpm,
     weightKg,
     recentActivities: recentActivities.reverse().slice(0, 5),
   };
@@ -506,8 +445,6 @@ export function createSampleHealthSnapshot(): HealthSnapshot {
     syncedAt: now.toISOString(),
     stepsToday: 8420,
     steps7dAvg: 9150,
-    sleepLastMin: 455,
-    restingHrBpm: 54,
     weightKg: 78.4,
     recentActivities: [
       {
@@ -532,13 +469,6 @@ export function createSampleHealthSnapshot(): HealthSnapshot {
   };
 }
 
-export function formatDurationMinutes(minutes: number | null): string {
-  if (minutes === null || minutes <= 0) return '—';
-  const h = Math.floor(minutes / 60);
-  const m = minutes % 60;
-  return h > 0 ? `${h}h ${m}m` : `${m}m`;
-}
-
 export function getRecentRunHint(snapshot: HealthSnapshot | null): string | null {
   if (!snapshot || snapshot.recentActivities.length === 0) return null;
   const now = new Date();
@@ -556,6 +486,27 @@ export function getRecentRunHint(snapshot: HealthSnapshot | null): string | null
   const when = latest.date === today ? 'today' : 'yesterday';
   const dist = latest.distanceKm ? `${latest.distanceKm} km ` : `${latest.durationMin}m `;
   return `${latest.name}: ${dist}${when}`.trim();
+}
+
+export function getHealthTrainingSuggestion(snapshot: HealthSnapshot | null): string | null {
+  if (!snapshot) return null;
+  const hint = getRecentRunHint(snapshot);
+  if (hint) {
+    const latest = snapshot.recentActivities[0];
+    const now = new Date();
+    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+      now.getDate(),
+    ).padStart(2, '0')}`;
+    const isHeavyToday =
+      latest.date === today && ((latest.distanceKm ?? 0) >= 8 || latest.durationMin >= 45);
+    return isHeavyToday
+      ? `${hint} · Consider 2 sets for fresher legs`
+      : `${hint} · Keep lower body controlled`;
+  }
+  if (snapshot.stepsToday !== null && snapshot.stepsToday > 0) {
+    return `${snapshot.stepsToday.toLocaleString('en-US')} steps today`;
+  }
+  return null;
 }
 
 export async function writeWorkoutToGoogleHealth(

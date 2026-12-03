@@ -108,7 +108,7 @@ export function HealthSyncDialog({
       open={open}
       onClose={onClose}
       title="Google Health Sync"
-      subtitle="Sync runs, vitals, and finished workouts with Google Health."
+      subtitle="Sync runs, activity, and finished workouts to guide exercises and progression."
       maxWidth="md"
     >
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
@@ -196,8 +196,7 @@ export function HealthSyncDialog({
           </div>
           <div>
             <strong>3. Scopes:</strong> Add <code>googlehealth.activity_and_fitness.readonly</code>,{' '}
-            <code>googlehealth.activity_and_fitness.writeonly</code>,{' '}
-            <code>googlehealth.sleep.readonly</code>, and{' '}
+            <code>googlehealth.activity_and_fitness.writeonly</code>, and{' '}
             <code>googlehealth.health_metrics_and_measurements.readonly</code>.
           </div>
           <div>

@@ -766,6 +766,26 @@ textarea {
   background: color-mix(in srgb, var(--session-a-soft) 50%, var(--surface));
 }
 
+.block-tab-btn.is-done {
+  border-color: color-mix(in srgb, var(--session-a) 55%, var(--border));
+  background: var(--session-a-soft);
+  color: var(--session-a);
+}
+
+.block-tab-btn.is-done.is-active {
+  border-color: var(--session-a);
+}
+
+.block-tab-tick {
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--session-a);
+  color: #ffffff;
+  display: inline-grid;
+  place-items: center;
+}
+
 .block-tab-count {
   font-size: 11px;
   font-weight: 700;
@@ -796,6 +816,25 @@ textarea {
 
 .exercise-card.is-ceiling-celebration {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--session-a) 35%, transparent);
+}
+
+.exercise-card.is-up-next {
+  border-color: var(--session-b);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--session-b) 25%, transparent);
+}
+
+.exercise-last-line {
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.rec-reason {
+  margin: 4px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--session-a);
 }
 
 .exercise-head {
@@ -905,6 +944,11 @@ textarea {
 .set-row.is-done {
   background: color-mix(in srgb, var(--session-a-soft) 55%, var(--surface-elevated));
   border-color: color-mix(in srgb, var(--session-a) 40%, var(--border));
+}
+
+.set-row.is-up-next-set {
+  border-color: var(--session-b);
+  background: color-mix(in srgb, var(--session-b-soft) 45%, var(--surface-elevated));
 }
 
 .set-label {
@@ -1430,18 +1474,12 @@ dialog.app-dialog::backdrop {
 
 .health-metrics-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 10px 12px;
   border-radius: var(--radius-md);
   background: var(--surface-elevated);
   border: 1px solid var(--border);
-}
-
-@media (min-width: 520px) {
-  .health-metrics-grid {
-    grid-template-columns: repeat(4, 1fr);
-  }
 }
 
 .health-metrics-grid > div {
