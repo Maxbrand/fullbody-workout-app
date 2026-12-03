@@ -1585,12 +1585,45 @@ dialog.app-dialog::backdrop {
   overflow-x: auto;
 }
 
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.cloud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
+}
+
+.cloud-pill:hover {
+  background: var(--surface-elevated);
+}
+
 .status-dot {
   width: 7px;
   height: 7px;
   border-radius: 999px;
   background: var(--session-a);
   display: inline-block;
+  flex-shrink: 0;
+}
+
+.status-dot.is-error {
+  background: var(--danger);
 }
 
 .illustration-frame {

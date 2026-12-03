@@ -1,0 +1,195 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Standard-edition Cloud Firestore database for a personal workout
+    // tracker app. All user data is strictly owner-scoped under
+    // /users/{userId}/... with no public or cross-user access.
+    //
+    // Collection: /users/{userId}/entries/{entryId}
+    // Document ID: {entryId} (must match the `id` field)
+    // Required fields:
+    //   - id: string (1..128 chars, must equal {entryId})
+    //   - date: string (10 chars, YYYY-MM-DD)
+    //   - session: string ('Session A' | 'Session B')
+    //   - grouping: string ('Superset 1' | 'Superset 2' | 'Finisher' | 'Legs')
+    //   - exerciseId: string (1..80 chars)
+    //   - exercise: string (1..120 chars)
+    //   - targetSets: int (1..5)
+    //   - sets: list (exact length 3; each element null or number 0..500)
+    //   - weightKg: number (0..500)
+    //   - rpe: null or number (1..10)
+    //   - notes: string (0..1000 chars)
+    //   - updatedAt: int (> 0, epoch ms)
+    // Optional fields:
+    //   - level: int (1..10)
+    //   - grip: string ('palms-away' | 'palms-toward')
+    //   - isPlanned: bool
+    //
+    // Document: /users/{userId}/meta/settings
+    // Required fields:
+    //   - theme: string ('system' | 'light' | 'dark')
+    //   - soundEnabled: bool
+    //   - defaultRestSeconds: int (10..600)
+    //   - wakeLockEnabled: bool
+    //   - decimalFormat: string ('comma' | 'dot')
+    //   - scheduleMode: string ('2x' | '3x')
+    //   - mainSetCount: int (2 | 3)
+    //   - exerciseLevels: map (size <= 100)
+    //   - exerciseWeights: map (size <= 100)
+    //   - updatedAt: int (> 0, epoch ms)
+    // Optional fields:
+    //   - beginnerStartedAt: string (10 chars)
+    //   - tableSafetyAcknowledged: bool
+    //   - tableRowGrip: string ('palms-away' | 'palms-toward')
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function isValidDateString(dateStr) {
+      return dateStr is string &&
+             dateStr.size() == 10 &&
+             dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidSetValue(val) {
+      return val == null || (val is number && val >= 0 && val <= 500);
+    }
+
+    // ===============================================================
+    // Domain Validators (used in BOTH create and update)
+    // ===============================================================
+
+    function isValidEntry(d, entryId) {
+      return hasOnlyAllowedFields(d, [
+               'id', 'date', 'session', 'grouping', 'exerciseId', 'exercise',
+               'targetSets', 'sets', 'weightKg', 'rpe', 'notes', 'updatedAt',
+               'level', 'grip', 'isPlanned'
+             ]) &&
+             hasRequiredFields(d, [
+               'id', 'date', 'session', 'grouping', 'exerciseId', 'exercise',
+               'targetSets', 'sets', 'weightKg', 'rpe', 'notes', 'updatedAt'
+             ]) &&
+             d.id is string &&
+             d.id.size() >= 1 &&
+             d.id.size() <= 128 &&
+             d.id == entryId &&
+             isValidDateString(d.date) &&
+             d.session is string &&
+             d.session in ['Session A', 'Session B'] &&
+             d.grouping is string &&
+             d.grouping in ['Superset 1', 'Superset 2', 'Finisher', 'Legs'] &&
+             d.exerciseId is string &&
+             d.exerciseId.size() >= 1 &&
+             d.exerciseId.size() <= 80 &&
+             d.exercise is string &&
+             d.exercise.size() >= 1 &&
+             d.exercise.size() <= 120 &&
+             d.targetSets is int &&
+             d.targetSets >= 1 &&
+             d.targetSets <= 5 &&
+             d.sets is list &&
+             d.sets.size() == 3 &&
+             isValidSetValue(d.sets[0]) &&
+             isValidSetValue(d.sets[1]) &&
+             isValidSetValue(d.sets[2]) &&
+             d.weightKg is number &&
+             d.weightKg >= 0 &&
+             d.weightKg <= 500 &&
+             (d.rpe == null || (d.rpe is number && d.rpe >= 1 && d.rpe <= 10)) &&
+             d.notes is string &&
+             d.notes.size() <= 1000 &&
+             d.updatedAt is int &&
+             d.updatedAt > 0 &&
+             (!('level' in d) || (d.level is int && d.level >= 1 && d.level <= 10)) &&
+             (!('grip' in d) || (d.grip is string && d.grip in ['palms-away', 'palms-toward'])) &&
+             (!('isPlanned' in d) || d.isPlanned is bool);
+    }
+
+    function isValidSettings(d) {
+      return hasOnlyAllowedFields(d, [
+               'theme', 'soundEnabled', 'defaultRestSeconds', 'wakeLockEnabled',
+               'decimalFormat', 'scheduleMode', 'mainSetCount', 'exerciseLevels',
+               'exerciseWeights', 'updatedAt', 'beginnerStartedAt',
+               'tableSafetyAcknowledged', 'tableRowGrip'
+             ]) &&
+             hasRequiredFields(d, [
+               'theme', 'soundEnabled', 'defaultRestSeconds', 'wakeLockEnabled',
+               'decimalFormat', 'scheduleMode', 'mainSetCount', 'exerciseLevels',
+               'exerciseWeights', 'updatedAt'
+             ]) &&
+             d.theme is string &&
+             d.theme in ['system', 'light', 'dark'] &&
+             d.soundEnabled is bool &&
+             d.defaultRestSeconds is int &&
+             d.defaultRestSeconds >= 10 &&
+             d.defaultRestSeconds <= 600 &&
+             d.wakeLockEnabled is bool &&
+             d.decimalFormat is string &&
+             d.decimalFormat in ['comma', 'dot'] &&
+             d.scheduleMode is string &&
+             d.scheduleMode in ['2x', '3x'] &&
+             d.mainSetCount is int &&
+             d.mainSetCount in [2, 3] &&
+             d.exerciseLevels is map &&
+             d.exerciseLevels.size() <= 100 &&
+             d.exerciseWeights is map &&
+             d.exerciseWeights.size() <= 100 &&
+             d.updatedAt is int &&
+             d.updatedAt > 0 &&
+             (!('beginnerStartedAt' in d) || (d.beginnerStartedAt is string && d.beginnerStartedAt.size() == 10)) &&
+             (!('tableSafetyAcknowledged' in d) || d.tableSafetyAcknowledged is bool) &&
+             (!('tableRowGrip' in d) || (d.tableRowGrip is string && d.tableRowGrip in ['palms-away', 'palms-toward']));
+    }
+
+    // ===============================================================
+    // Default Deny
+    // ===============================================================
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ===============================================================
+    // User-Scoped Collections
+    // ===============================================================
+
+    match /users/{userId} {
+      match /entries/{entryId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+                                 isValidEntry(request.resource.data, entryId);
+      }
+
+      match /meta/settings {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+                                 isValidSettings(request.resource.data);
+      }
+    }
+  }
+}

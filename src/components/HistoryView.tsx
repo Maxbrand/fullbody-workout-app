@@ -32,7 +32,9 @@ interface HistoryViewProps {
   healthData: HealthSnapshot | null;
   healthConnected: boolean;
   healthConfigured?: boolean;
+  cloudSignedIn?: boolean;
   onOpenHealthSync: () => void;
+  onOpenCloudSync?: () => void;
   onSetExerciseLevel?: (exerciseId: string, level: number) => void;
   onSetExerciseWeight?: (exerciseId: string, weightKg: number) => void;
   onPushSessionToHealth?: (
@@ -54,7 +56,9 @@ export function HistoryView({
   healthData,
   healthConnected,
   healthConfigured = false,
+  cloudSignedIn = false,
   onOpenHealthSync,
+  onOpenCloudSync,
   onSetExerciseLevel,
   onSetExerciseWeight,
   onPushSessionToHealth,
@@ -370,10 +374,24 @@ export function HistoryView({
 
       {/* Clean Mobile-Friendly Session Cards */}
       {groupedSessions.length === 0 ? (
-        <section className="card">
+        <section className="card stack-gap-sm">
           <p className="section-desc" style={{ margin: 0 }}>
             No workouts logged yet — finish a session on the Train tab to see your log and progression here.
           </p>
+          {!cloudSignedIn && onOpenCloudSync && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', paddingTop: 6, borderTop: '1px solid var(--border)' }}>
+              <span style={{ fontSize: 13, color: 'var(--text-muted)' }}>
+                Logged workouts on another device? Sign in with Google to sync them here.
+              </span>
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenCloudSync}
+              >
+                Sign in to sync
+              </button>
+            </div>
+          )}
         </section>
       ) : (
         groupedSessions.map((group) => {

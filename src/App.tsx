@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
-import { BookOpen, Dumbbell, History } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { onAuthStateChanged, User } from 'firebase/auth';
+import { BookOpen, Cloud, Dumbbell, History } from 'lucide-react';
 import {
   DEFAULT_SETTINGS,
   INITIAL_LOG_ENTRIES,
   SESSIONS,
 } from './data/sheetData';
+import { CloudSyncDialog } from './components/CloudSyncDialog';
 import { HealthSyncDialog } from './components/HealthSyncDialog';
 import { HistoryView } from './components/HistoryView';
 import { PlanView } from './components/PlanView';
@@ -21,6 +23,20 @@ import {
   WorkoutLogEntry,
 } from './types';
 import { playTimerChime, triggerHapticFeedback } from './utils/audio';
+import {
+  CloudSyncState,
+  connectUserCloudSync,
+  deleteEntryFromCloud,
+  markLocalDirty,
+  pushEntriesToCloud,
+  replaceAllEntriesInCloud,
+  resolveRedirectSignIn,
+  saveSettingsToCloud,
+  signInWithGoogle,
+  signOutFromCloud,
+  upsertEntryToCloud,
+} from './utils/cloudSync';
+import { auth } from './utils/firebase';
 import {
   fetchGoogleHealthSnapshotBrowser,
   loadSavedGoogleClientId,
@@ -179,6 +195,17 @@ export function App() {
   const [showHealthDialog, setShowHealthDialog] = useState(false);
   const [isSyncingHealth, setIsSyncingHealth] = useState(false);
 
+  const [cloudUser, setCloudUser] = useState<User | null>(null);
+  const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
+  const [cloudSyncError, setCloudSyncError] = useState<string | null>(null);
+  const [isSigningInCloud, setIsSigningInCloud] = useState(false);
+  const [showCloudDialog, setShowCloudDialog] = useState(false);
+
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
+
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -279,6 +306,88 @@ export function App() {
     }, 3400);
   }, []);
 
+  useEffect(() => {
+    void resolveRedirectSignIn();
+  }, []);
+
+  useEffect(() => {
+    let disconnectCloud: (() => void) | null = null;
+    const unsubAuth = onAuthStateChanged(auth, (user) => {
+      disconnectCloud?.();
+      disconnectCloud = null;
+      setCloudUser(user);
+      if (!user) {
+        setCloudSyncState('idle');
+        setCloudSyncError(null);
+        return;
+      }
+      disconnectCloud = connectUserCloudSync(
+        user.uid,
+        () => entriesRef.current,
+        () => settingsRef.current,
+        {
+          onEntriesSnapshot: (cloudEntries) => {
+            setEntries(cloudEntries);
+          },
+          onSettingsSnapshot: (cloudSettings) => {
+            setSettings(cloudSettings);
+          },
+          onSyncStateChange: (state, errorMsg) => {
+            setCloudSyncState(state);
+            setCloudSyncError(errorMsg ?? null);
+          },
+          onMergedLocalEntries: (count) => {
+            showToast(`Synced ${count} existing workout(s) to cloud`);
+          },
+        },
+      );
+    });
+
+    return () => {
+      disconnectCloud?.();
+      unsubAuth();
+    };
+  }, [showToast]);
+
+  const commitSettings = useCallback(
+    (updater: Partial<AppSettings> | ((prev: AppSettings) => AppSettings)) => {
+      const prev = settingsRef.current;
+      const next = typeof updater === 'function' ? updater(prev) : { ...prev, ...updater };
+      settingsRef.current = next;
+      setSettings(next);
+      if (cloudUser) {
+        void saveSettingsToCloud(cloudUser.uid, next).catch((err) => {
+          showToast(err instanceof Error ? `Cloud settings sync failed: ${err.message}` : 'Cloud settings sync failed');
+        });
+      }
+    },
+    [cloudUser, showToast],
+  );
+
+  const handleCloudSignIn = useCallback(async () => {
+    setIsSigningInCloud(true);
+    try {
+      const user = await signInWithGoogle();
+      if (user) {
+        showToast(`Signed in as ${user.email || user.displayName || 'Google user'}`);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setIsSigningInCloud(false);
+    }
+  }, [showToast]);
+
+  const handleCloudSignOut = useCallback(async () => {
+    try {
+      await signOutFromCloud();
+      setShowCloudDialog(false);
+      showToast('Signed out of Cloud Sync');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Sign out failed');
+    }
+  }, [showToast]);
+
   const syncWithAccessToken = useCallback(
     async (accessToken: string) => {
       const { snapshot, warnings } = await fetchGoogleHealthSnapshotBrowser(accessToken);
@@ -378,7 +487,7 @@ export function App() {
       const def = getExerciseDefinition(exerciseId);
       const maxLvl = def?.progressionLadder?.length ?? 1;
       const clamped = Math.max(1, Math.min(maxLvl, nextLevel));
-      setSettings((prev) => ({
+      commitSettings((prev) => ({
         ...prev,
         exerciseLevels: {
           ...prev.exerciseLevels,
@@ -405,13 +514,13 @@ export function App() {
       }
       showToast(`Updated progression to Lvl ${clamped}`);
     },
-    [showToast],
+    [commitSettings, showToast],
   );
 
   const handleSetExerciseWeight = useCallback(
     (exerciseId: string, nextKg: number, options?: { syncActiveDraft?: boolean }) => {
       const clamped = clampNuobellWeight(nextKg);
-      setSettings((prev) => ({
+      commitSettings((prev) => ({
         ...prev,
         exerciseWeights: {
           ...prev.exerciseWeights,
@@ -437,7 +546,7 @@ export function App() {
       }
       showToast(`Dial set to ${clamped} kg`);
     },
-    [showToast],
+    [commitSettings, showToast],
   );
 
   const handleStartWorkout = (
@@ -507,6 +616,15 @@ export function App() {
   };
 
   const handleCompleteWorkout = (savedEntries: WorkoutLogEntry[], resumedPlannedDate?: string) => {
+    const removedPlannedIds = resumedPlannedDate
+      ? entriesRef.current
+          .filter(
+            (e) =>
+              e.date === resumedPlannedDate && (e.isPlanned || e.sets.every((s) => s === null)),
+          )
+          .map((e) => e.id)
+      : [];
+
     setEntries((prev) => {
       const filtered = resumedPlannedDate
         ? prev.filter(
@@ -516,7 +634,8 @@ export function App() {
         : prev;
       return [...filtered, ...savedEntries];
     });
-    setSettings((prev) => {
+
+    commitSettings((prev) => {
       const nextWeights = { ...prev.exerciseWeights };
       for (const entry of savedEntries) {
         if (entry.weightKg <= 0) continue;
@@ -532,6 +651,17 @@ export function App() {
         exerciseWeights: nextWeights,
       };
     });
+
+    if (cloudUser) {
+      void pushEntriesToCloud(cloudUser.uid, savedEntries, removedPlannedIds).catch((err) => {
+        showToast(
+          err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+        );
+      });
+    } else {
+      markLocalDirty();
+    }
+
     setActiveDraft(null);
     setRestTimer((prev) => ({ ...prev, active: false, isRunning: false }));
     setTab('history');
@@ -539,17 +669,38 @@ export function App() {
   };
 
   const handleImportEntries = (imported: WorkoutLogEntry[], replaceAll: boolean) => {
+    const prevList = entriesRef.current;
     if (replaceAll) {
+      const prevIds = prevList.map((e) => e.id);
       setEntries(imported);
+      if (cloudUser) {
+        void replaceAllEntriesInCloud(cloudUser.uid, imported, prevIds).catch((err) => {
+          showToast(
+            err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+          );
+        });
+      } else {
+        markLocalDirty();
+      }
       return;
     }
-    setEntries((prev) => {
-      const existingKeys = new Set(prev.map((e) => `${e.date}|${e.session}|${e.exerciseId}`));
-      const fresh = imported.filter(
-        (e) => !existingKeys.has(`${e.date}|${e.session}|${e.exerciseId}`),
-      );
-      return [...prev, ...fresh];
-    });
+
+    const existingKeys = new Set(prevList.map((e) => `${e.date}|${e.session}|${e.exerciseId}`));
+    const fresh = imported.filter(
+      (e) => !existingKeys.has(`${e.date}|${e.session}|${e.exerciseId}`),
+    );
+    setEntries((prev) => [...prev, ...fresh]);
+    if (cloudUser) {
+      if (fresh.length > 0) {
+        void pushEntriesToCloud(cloudUser.uid, fresh).catch((err) => {
+          showToast(
+            err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+          );
+        });
+      }
+    } else {
+      markLocalDirty();
+    }
   };
 
   const navItems: { id: NavTab; label: string; icon: typeof Dumbbell }[] = [
@@ -586,15 +737,44 @@ export function App() {
             })}
           </nav>
 
-          {activeDraft && tab !== 'workout' && (
+          <div className="header-actions">
+            {activeDraft && tab !== 'workout' && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => setTab('workout')}
+              >
+                Resume
+              </button>
+            )}
             <button
               type="button"
-              className="btn btn-primary btn-sm"
-              onClick={() => setTab('workout')}
+              className="cloud-pill"
+              onClick={() => setShowCloudDialog(true)}
+              aria-label={cloudUser ? 'Cloud sync status' : 'Sign in for cloud sync'}
             >
-              Resume
+              {cloudUser ? (
+                <>
+                  <span
+                    className={`status-dot ${cloudSyncState === 'error' ? 'is-error' : ''}`}
+                    aria-hidden="true"
+                  />
+                  <span>
+                    {cloudSyncState === 'syncing'
+                      ? 'Syncing'
+                      : cloudSyncState === 'error'
+                      ? 'Sync error'
+                      : 'Synced'}
+                  </span>
+                </>
+              ) : (
+                <>
+                  <Cloud size={14} />
+                  <span>Sign in</span>
+                </>
+              )}
             </button>
-          )}
+          </div>
         </div>
       </header>
 
@@ -615,7 +795,7 @@ export function App() {
             healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
             onSyncWorkoutToHealth={handleWriteWorkoutToHealth}
-            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onUpdateSettings={(patch) => commitSettings(patch)}
             onSetExerciseLevel={handleSetExerciseLevel}
             onSetExerciseWeight={handleSetExerciseWeight}
             onStartWorkout={handleStartWorkout}
@@ -648,7 +828,9 @@ export function App() {
             healthData={healthData}
             healthConnected={tokenValid}
             healthConfigured={Boolean(healthClientId)}
+            cloudSignedIn={Boolean(cloudUser)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onOpenCloudSync={() => setShowCloudDialog(true)}
             onSetExerciseLevel={handleSetExerciseLevel}
             onSetExerciseWeight={handleSetExerciseWeight}
             onPushSessionToHealth={async (date, sessionName, items) => {
@@ -661,15 +843,41 @@ export function App() {
                 entries: items,
               });
             }}
-            onUpdateEntry={(updated) =>
-              setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)))
-            }
-            onDeleteEntry={(id) =>
-              setEntries((prev) => prev.filter((e) => e.id !== id))
-            }
+            onUpdateEntry={(updated) => {
+              setEntries((prev) => prev.map((e) => (e.id === updated.id ? updated : e)));
+              if (cloudUser) {
+                void upsertEntryToCloud(cloudUser.uid, updated).catch((err) => {
+                  showToast(
+                    err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+                  );
+                });
+              } else {
+                markLocalDirty();
+              }
+            }}
+            onDeleteEntry={(id) => {
+              setEntries((prev) => prev.filter((e) => e.id !== id));
+              if (cloudUser) {
+                void deleteEntryFromCloud(cloudUser.uid, id).catch((err) => {
+                  showToast(
+                    err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+                  );
+                });
+              }
+            }}
             onImportEntries={handleImportEntries}
-            onResetToSeed={() => setEntries(INITIAL_LOG_ENTRIES)}
-            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onResetToSeed={() => {
+              const prevIds = entriesRef.current.map((e) => e.id);
+              setEntries(INITIAL_LOG_ENTRIES);
+              if (cloudUser) {
+                void replaceAllEntriesInCloud(cloudUser.uid, [], prevIds).catch((err) => {
+                  showToast(
+                    err instanceof Error ? `Cloud sync failed: ${err.message}` : 'Cloud sync failed',
+                  );
+                });
+              }
+            }}
+            onUpdateSettings={(patch) => commitSettings(patch)}
             onShowToast={showToast}
           />
         )}
@@ -680,9 +888,12 @@ export function App() {
             settings={settings}
             healthData={healthData}
             healthConnected={tokenValid}
+            cloudUserEmail={cloudUser?.email ?? null}
+            cloudSyncState={cloudSyncState}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onOpenCloudSync={() => setShowCloudDialog(true)}
             onSetExerciseWeight={handleSetExerciseWeight}
-            onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onUpdateSettings={(patch) => commitSettings(patch)}
           />
         )}
       </main>
@@ -741,6 +952,18 @@ export function App() {
         onDisconnect={handleDisconnectHealth}
         onSetHealthData={setHealthData}
         onShowToast={showToast}
+      />
+
+      <CloudSyncDialog
+        open={showCloudDialog}
+        onClose={() => setShowCloudDialog(false)}
+        user={cloudUser ? { email: cloudUser.email, displayName: cloudUser.displayName } : null}
+        syncState={cloudSyncState}
+        syncError={cloudSyncError}
+        entriesCount={entries.length}
+        isSigningIn={isSigningInCloud}
+        onSignIn={handleCloudSignIn}
+        onSignOut={handleCloudSignOut}
       />
     </div>
   );

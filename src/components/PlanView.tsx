@@ -1,4 +1,4 @@
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import { ChevronDown, Cloud, ExternalLink } from 'lucide-react';
 import {
   ALL_UNIQUE_EXERCISES,
   NUOBELL_MAX_KG,
@@ -10,6 +10,7 @@ import {
   SPREADSHEET_URL,
 } from '../data/sheetData';
 import { AppSettings, HealthSnapshot, ThemePreference, WorkoutLogEntry } from '../types';
+import { CloudSyncState } from '../utils/cloudSync';
 import { formatHealthSyncAge, isHealthSnapshotFresh } from '../utils/healthSync';
 import {
   formatDumbbellSetup,
@@ -25,7 +26,10 @@ interface PlanViewProps {
   settings: AppSettings;
   healthData: HealthSnapshot | null;
   healthConnected: boolean;
+  cloudUserEmail: string | null;
+  cloudSyncState: CloudSyncState;
   onOpenHealthSync: () => void;
+  onOpenCloudSync: () => void;
   onSetExerciseWeight: (exerciseId: string, weightKg: number) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
@@ -44,7 +48,10 @@ export function PlanView({
   settings,
   healthData,
   healthConnected,
+  cloudUserEmail,
+  cloudSyncState,
   onOpenHealthSync,
+  onOpenCloudSync,
   onSetExerciseWeight,
   onUpdateSettings,
 }: PlanViewProps) {
@@ -249,6 +256,21 @@ export function PlanView({
               </button>
             ))}
           </div>
+        </div>
+
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <div>
+            <span style={{ fontSize: 13, fontWeight: 600 }}>Cloud Sync</span>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
+              {cloudUserEmail
+                ? `${cloudSyncState === 'error' ? 'Error' : cloudSyncState === 'syncing' ? 'Syncing' : 'Synced'} · ${cloudUserEmail}`
+                : 'Local only (this device)'}
+            </span>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenCloudSync}>
+            <Cloud size={14} />
+            <span>{cloudUserEmail ? 'Manage' : 'Sign in'}</span>
+          </button>
         </div>
 
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>

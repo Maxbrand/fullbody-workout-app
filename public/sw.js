@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ab-workout-v2';
+const CACHE_NAME = 'ab-workout-v3';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -19,6 +19,7 @@ self.addEventListener('fetch', (event) => {
 
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith('/__/')) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

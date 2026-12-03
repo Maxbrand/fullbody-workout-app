@@ -46,5 +46,22 @@
     ],
     "cleanUrls": true,
     "trailingSlash": false
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json"
+  },
+  "auth": {
+    "providers": {
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "A/B Workout Coach",
+        "supportEmail": "max.brandhorst@gmail.com",
+        "authorizedRedirectUris": [
+          "https://ab-workout-coach-max.firebaseapp.com/__/auth/handler",
+          "https://ab-workout-coach-max.web.app/__/auth/handler",
+          "http://localhost:5173"
+        ]
+      }
+    }
   }
 }
