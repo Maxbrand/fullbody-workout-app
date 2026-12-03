@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   AlertCircle,
+  AlertTriangle,
+  ArrowLeftRight,
   ArrowRight,
   Award,
   Check,
@@ -17,6 +19,7 @@ import {
   NUOBELL_MIN_KG,
   NUOBELL_STEP_KG,
   SESSIONS,
+  USER_PROFILE,
 } from '../data/sheetData';
 import {
   ActiveExerciseDraft,
@@ -27,9 +30,14 @@ import {
   HealthSnapshot,
   ProgressionStatus,
   SessionId,
+  TableRowGrip,
   WorkoutLogEntry,
 } from '../types';
-import { getHealthTrainingSuggestion } from '../utils/healthSync';
+import {
+  getHealthTrainingSuggestion,
+  hasLongRunToday,
+  isHealthSnapshotFresh,
+} from '../utils/healthSync';
 import {
   checkLiveSetCeilingReached,
   clampNuobellWeight,
@@ -37,9 +45,12 @@ import {
   formatDumbbellSetup,
   formatWeight,
   getEffectiveTargetSets,
+  getExerciseDefinition,
   getPlannedEntriesForDate,
   getRecommendedNextSession,
+  getThisWeekCompletedSessionsCount,
   getWorkingWeightKg,
+  isInBeginnerPhase,
   isPlannedEntry,
   resolveExerciseAtLevel,
 } from '../utils/progression';
@@ -70,7 +81,10 @@ interface WorkoutViewProps {
     weightKg: number,
     options?: { syncActiveDraft?: boolean },
   ) => void;
-  onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
+  onStartWorkout: (
+    sessionId: SessionId,
+    options: { expressMode: boolean; skipLegs: boolean; resumePlannedDate?: string },
+  ) => void;
   onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
   onDiscardDraft: () => void;
   onCompleteWorkout: (savedEntries: WorkoutLogEntry[], resumedPlannedDate?: string) => void;
@@ -78,22 +92,29 @@ interface WorkoutViewProps {
   onShowToast: (msg: string) => void;
 }
 
-const GROUPINGS: GroupingType[] = ['Superset 1', 'Superset 2', 'Finisher'];
 const RPE_OPTIONS = [7, 7.5, 8, 8.5, 9, 9.5, 10];
+const NUOBELL_WEIGHTS = Array.from(
+  { length: (NUOBELL_MAX_KG - NUOBELL_MIN_KG) / NUOBELL_STEP_KG + 1 },
+  (_, i) => NUOBELL_MIN_KG + i * NUOBELL_STEP_KG,
+);
 
 const SHORT_EXERCISE_NAMES: Record<string, string> = {
   'feet-elevated-push-ups': 'Push-ups',
-  'single-arm-db-row': 'Row',
+  'single-arm-db-row': 'Lat Row',
   'bulgarian-split-squats': 'Split Squats',
-  'db-bicep-curls': 'Bicep Curls',
+  'db-bicep-curls': 'Curls',
+  'overhead-triceps-ext': 'Overhead Triceps',
   'lateral-raises': 'Lateral Raises',
+  'leaning-lateral-raise': 'Leaning Raises',
   'weighted-db-crunches': 'Crunches',
-  'table-inverted-rows': 'Table Rows',
-  'close-grip-push-ups': 'Close-Grip Push-ups',
   'half-kneeling-ohp': 'OHP',
-  'dumbbell-rdls': 'RDLs',
+  'table-inverted-rows': 'Table Rows',
+  'close-grip-floor-press': 'Floor Press',
+  'close-grip-push-ups': 'Close-Grip Push-ups',
   'hammer-curls': 'Hammer Curls',
+  'rear-delt-flies': 'Rear-Delt Flies',
   'reverse-crunches': 'Reverse Crunches',
+  'dumbbell-rdls': 'RDLs',
 };
 
 function shortExerciseName(ex: ExerciseDefinition): string {
@@ -125,18 +146,25 @@ export function WorkoutView({
   onStartRestTimer,
   onShowToast,
 }: WorkoutViewProps) {
-  const recommendation = useMemo(
-    () => getRecommendedNextSession(entries, settings.scheduleMode),
-    [entries, settings.scheduleMode],
-  );
+  const recommendation = useMemo(() => getRecommendedNextSession(entries), [entries]);
   const plannedBatch = useMemo(() => getPlannedEntriesForDate(entries), [entries]);
+  const weekSessionsCount = useMemo(() => getThisWeekCompletedSessionsCount(entries), [entries]);
+  const beginnerPhase = useMemo(
+    () => isInBeginnerPhase(entries, settings.beginnerStartedAt),
+    [entries, settings.beginnerStartedAt],
+  );
+  const longRunToday = useMemo(() => hasLongRunToday(healthData), [healthData]);
 
   const [manualSessionOverride, setManualSessionOverride] = useState<SessionId | null>(null);
   const selectedSession = manualSessionOverride ?? recommendation.sessionId;
   const [expressMode, setExpressMode] = useState(false);
+  const [skipLegsOverride, setSkipLegsOverride] = useState<boolean | null>(null);
+  const skipLegs = expressMode ? true : skipLegsOverride ?? Boolean(longRunToday);
+
   const [activeBlock, setActiveBlock] = useState<GroupingType>('Superset 1');
+  const [openWeightPickerId, setOpenWeightPickerId] = useState<string | null>(null);
   const [upNextTarget, setUpNextTarget] = useState<{
-    exerciseId: string;
+    slotId: string;
     setIdx: number;
   } | null>(null);
   const cardRefs = useRef<Record<string, HTMLElement | null>>({});
@@ -157,36 +185,57 @@ export function WorkoutView({
       map[ex.id] = computeProgressionForExercise(
         ex,
         entries,
-        settings.mainSetCount,
         settings.exerciseLevels,
         settings.exerciseWeights,
       );
+      if (ex.swapAlternativeId) {
+        const alt = getExerciseDefinition(ex.swapAlternativeId);
+        if (alt && !map[alt.id]) {
+          map[alt.id] = computeProgressionForExercise(
+            alt,
+            entries,
+            settings.exerciseLevels,
+            settings.exerciseWeights,
+          );
+        }
+      }
     }
     return map;
-  }, [entries, settings.mainSetCount, settings.exerciseLevels, settings.exerciseWeights]);
+  }, [entries, settings.exerciseLevels, settings.exerciseWeights]);
 
   useEffect(() => {
     if (activeDraft) {
       setActiveBlock('Superset 1');
       setUpNextTarget(null);
+      setOpenWeightPickerId(null);
     }
   }, [activeDraft?.startedAt]);
 
   useEffect(() => {
     setUpNextTarget(null);
+    setOpenWeightPickerId(null);
   }, [activeBlock]);
 
   // Launchpad (Pre-Workout)
   if (!activeDraft) {
-    const visibleExercises = expressMode
-      ? sessionDef.exercises.filter((e) => e.grouping !== 'Finisher')
-      : sessionDef.exercises;
+    const visibleExercises =
+      expressMode || skipLegs
+        ? sessionDef.exercises.filter((e) => e.grouping !== 'Legs')
+        : sessionDef.exercises;
 
     const healthHint = getHealthTrainingSuggestion(healthData);
+    const lastAgoText =
+      recommendation.daysSinceLast === null
+        ? 'no workouts logged yet'
+        : recommendation.daysSinceLast === 0
+        ? 'last workout today'
+        : recommendation.daysSinceLast === 1
+        ? 'last workout 1 day ago'
+        : `last workout ${recommendation.daysSinceLast} days ago`;
 
     return (
       <div className="stack-gap">
-        {healthData && healthHint && (
+        {isHealthSnapshotFresh(healthData, 2) && healthHint && (
           <button
             type="button"
             className="health-pill-bar"
@@ -198,7 +247,7 @@ export function WorkoutView({
                 {healthHint}
               </span>
             </span>
-            {healthData.source === 'sample' && (
+            {healthData?.source === 'sample' && (
               <span className="badge badge-amber" style={{ flexShrink: 0 }}>
                 Sample
               </span>
@@ -207,6 +256,27 @@ export function WorkoutView({
         )}
 
         <section className="card stack-gap">
+          {/* Home Summary: Next Session + This Week Progress */}
+          <div className="home-summary-strip">
+            <div style={{ minWidth: 0 }}>
+              <div className="home-next-line">
+                Next: <strong>Session {recommendation.sessionId}</strong> · {lastAgoText}
+              </div>
+              <div className="home-week-sub tabular-nums">
+                This week: <strong>{Math.min(weekSessionsCount, 3)} of 3</strong> sessions
+                {weekSessionsCount > 3 ? ` (${weekSessionsCount} total)` : ''}
+              </div>
+            </div>
+            <div className="week-progress-dots" aria-label={`${weekSessionsCount} of 3 sessions this week`}>
+              {[0, 1, 2].map((idx) => (
+                <span
+                  key={idx}
+                  className={`week-progress-pip ${idx < weekSessionsCount ? 'is-done' : ''}`}
+                />
+              ))}
+            </div>
+          </div>
+
           <div className="segmented-control" role="radiogroup" aria-label="Choose workout session">
             {(['A', 'B'] as SessionId[]).map((id) => {
               const isSelected = selectedSession === id;
@@ -237,18 +307,18 @@ export function WorkoutView({
             <h2 className="section-title">{sessionDef.name}</h2>
             <p className="section-desc">
               {sessionDef.focus} ·{' '}
-              {expressMode
-                ? settings.mainSetCount === 2
-                  ? '~15 min Express'
-                  : '~20 min Express'
-                : settings.mainSetCount === 2
-                ? '~20–25 min'
-                : sessionDef.duration}
+              {expressMode ? '~20 min Express' : skipLegs ? '~25 min (Upper/Core)' : sessionDef.duration}
             </p>
             {selectedSession === recommendation.sessionId && (
               <p className="rec-reason">{recommendation.reason}</p>
             )}
           </div>
+
+          {beginnerPhase && (
+            <div className="beginner-hint-pill">
+              Beginner phase (first 2 weeks): {USER_PROFILE.beginnerHint}
+            </div>
+          )}
 
           <div className="clean-list">
             {visibleExercises.map((ex) => {
@@ -257,11 +327,11 @@ export function WorkoutView({
               const dialKg =
                 status?.recommendedWeightKg ??
                 getWorkingWeightKg(resolved, settings.exerciseWeights, entries);
-              const effectiveSets = getEffectiveTargetSets(resolved, settings.mainSetCount);
+              const effectiveSets = getEffectiveTargetSets(resolved, expressMode, skipLegs);
               const hasLadder = Boolean(resolved.progressionLadder?.length);
               return (
                 <button
-                  key={resolved.id}
+                  key={`${selectedSession}-${resolved.id}`}
                   type="button"
                   className="clean-list-row"
                   onClick={() => setInfoExercise(ex)}
@@ -279,15 +349,23 @@ export function WorkoutView({
                       {effectiveSets} × {resolved.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                     </span>
                     <span className="dial-pill tabular-nums">
-                      {resolved.isBodyweight ? 'BW' : `${formatWeight(dialKg)} kg`}
+                      {resolved.isBodyweight && !resolved.allowsAddedWeight
+                        ? 'BW'
+                        : dialKg !== null && dialKg > 0
+                        ? `${formatWeight(dialKg, settings.decimalFormat)} kg`
+                        : resolved.allowsAddedWeight
+                        ? 'BW'
+                        : 'Pick kg'}
                     </span>
                     {status?.state === 'level_up' && (
                       <span className="badge badge-a">
-                        {hasLadder ? `Lvl ${(status.currentLevel ?? 1) + 1} ready` : '+2 kg'}
+                        {hasLadder && (status.currentLevel ?? 1) < (status.maxLevel ?? 1)
+                          ? `Lvl ${(status.currentLevel ?? 1) + 1}`
+                          : '+2 kg'}
                       </span>
                     )}
-                    {status?.state === 'close' && (
-                      <span className="badge badge-amber">1 rep away</span>
+                    {status?.state === 'deload' && (
+                      <span className="badge badge-amber">−2 kg</span>
                     )}
                   </div>
                 </button>
@@ -295,7 +373,21 @@ export function WorkoutView({
             })}
           </div>
 
-          <div className="launchpad-options-row">
+          <div className="launchpad-toggles">
+            <label className="inline-switch">
+              <input
+                type="checkbox"
+                className="switch-input"
+                checked={skipLegs}
+                disabled={expressMode}
+                onChange={(e) => setSkipLegsOverride(e.target.checked)}
+              />
+              <span>
+                Ran today? Skip legs
+                {longRunToday && !expressMode ? ' (run detected today)' : ''}
+              </span>
+            </label>
+
             <label className="inline-switch">
               <input
                 type="checkbox"
@@ -303,25 +395,8 @@ export function WorkoutView({
                 checked={expressMode}
                 onChange={(e) => setExpressMode(e.target.checked)}
               />
-              <span>20-min Express (skip finisher)</span>
+              <span>Express mode (skip legs · 2 sets everywhere else)</span>
             </label>
-
-            <div className="mini-segmented" role="radiogroup" aria-label="Working sets per exercise">
-              {([2, 3] as const).map((count) => (
-                <button
-                  key={count}
-                  type="button"
-                  role="radio"
-                  aria-checked={settings.mainSetCount === count}
-                  className={`mini-segmented-btn ${
-                    settings.mainSetCount === count ? 'is-active' : ''
-                  }`}
-                  onClick={() => onUpdateSettings({ mainSetCount: count })}
-                >
-                  {count} sets
-                </button>
-              ))}
-            </div>
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -330,7 +405,12 @@ export function WorkoutView({
               className={`btn btn-primary btn-lg btn-full ${
                 selectedSession === 'B' ? 'is-session-b' : ''
               }`}
-              onClick={() => onStartWorkout(selectedSession, expressMode)}
+              onClick={() =>
+                onStartWorkout(selectedSession, {
+                  expressMode,
+                  skipLegs,
+                })
+              }
             >
               <Play size={17} />
               <span>Start {sessionDef.name}</span>
@@ -341,7 +421,11 @@ export function WorkoutView({
                 type="button"
                 className="btn btn-ghost btn-sm btn-full"
                 onClick={() =>
-                  onStartWorkout(plannedBatch.sessionId, expressMode, plannedBatch.date)
+                  onStartWorkout(plannedBatch.sessionId, {
+                    expressMode,
+                    skipLegs,
+                    resumePlannedDate: plannedBatch.date,
+                  })
                 }
               >
                 Resume planned {plannedBatch.date} session
@@ -354,6 +438,7 @@ export function WorkoutView({
           exercise={infoExercise}
           exerciseLevels={settings.exerciseLevels}
           exerciseWeights={settings.exerciseWeights}
+          decimalFormat={settings.decimalFormat}
           progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
           entries={entries}
           onSetExerciseLevel={onSetExerciseLevel}
@@ -364,107 +449,137 @@ export function WorkoutView({
     );
   }
 
-  // Active Workout Mode (Block-by-Block Focus)
+  // Active Workout Mode (Superset / Giant Set / Legs Focus)
   const activeSession = SESSIONS[activeDraft.sessionId];
-  const availableBlocks = GROUPINGS.filter((grp) =>
-    activeDraft.expressMode && grp === 'Finisher'
-      ? false
-      : activeSession.exercises.some((e) => e.grouping === grp),
-  );
+  const activeExercises = activeSession.exercises.filter((slot) => {
+    const d = activeDraft.exercises[slot.id];
+    return d ? !d.skipped : true;
+  });
+
+  const availableBlocks: GroupingType[] = [];
+  for (const ex of activeExercises) {
+    if (!availableBlocks.includes(ex.grouping)) {
+      availableBlocks.push(ex.grouping);
+    }
+  }
+
   const currentBlock: GroupingType = availableBlocks.includes(activeBlock)
     ? activeBlock
-    : availableBlocks[0];
+    : availableBlocks[0] ?? 'Superset 1';
   const currentBlockIdx = availableBlocks.indexOf(currentBlock);
   const nextBlock =
     currentBlockIdx >= 0 && currentBlockIdx < availableBlocks.length - 1
       ? availableBlocks[currentBlockIdx + 1]
       : null;
 
-  const activeExercises = activeDraft.expressMode
-    ? activeSession.exercises.filter((e) => e.grouping !== 'Finisher')
-    : activeSession.exercises;
-  const blockExercises = activeExercises.filter((e) => e.grouping === currentBlock);
+  const blockSlots = activeExercises.filter((e) => e.grouping === currentBlock);
 
-  const totalSetsCount = activeExercises.reduce((sum, ex) => {
-    const d = activeDraft.exercises[ex.id];
-    if (d?.skipped) return sum;
-    return sum + (d?.targetSets ?? ex.targetSets);
+  const totalSetsCount = activeExercises.reduce((sum, slot) => {
+    const d = activeDraft.exercises[slot.id];
+    if (!d || d.skipped) return sum;
+    return sum + (d.targetSets ?? slot.targetSets);
   }, 0);
-  const completedSetsCount = activeExercises.reduce((sum, ex) => {
-    const d = activeDraft.exercises[ex.id];
+  const completedSetsCount = activeExercises.reduce((sum, slot) => {
+    const d = activeDraft.exercises[slot.id];
     if (!d || d.skipped) return sum;
     return sum + d.completedSets.slice(0, d.targetSets).filter(Boolean).length;
   }, 0);
 
   const updateExerciseDraft = (
-    exerciseId: string,
+    slotId: string,
     updater: (ex: ActiveExerciseDraft) => ActiveExerciseDraft,
   ) => {
     onUpdateDraft((prev) => ({
       ...prev,
       exercises: {
         ...prev.exercises,
-        [exerciseId]: updater(prev.exercises[exerciseId]),
+        [slotId]: updater(prev.exercises[slotId]),
       },
     }));
   };
 
-  const computeNextSupersetTarget = (
-    completedExId: string,
-    updatedCompletedForEx: [boolean, boolean, boolean],
+  const getActiveDefForSlot = (slot: ExerciseDefinition) => {
+    const draft = activeDraft.exercises[slot.id];
+    const activeId = draft?.exerciseId ?? slot.id;
+    const raw = getExerciseDefinition(activeId, activeDraft.sessionId) ?? slot;
+    return {
+      raw,
+      resolved: resolveExerciseAtLevel(raw, settings.exerciseLevels),
+    };
+  };
+
+  const computeNextBlockTarget = (
+    completedSlotId: string,
+    updatedCompletedForSlot: [boolean, boolean, boolean],
   ): {
-    exerciseId: string | null;
+    slotId: string | null;
     setIdx: number;
     label: string;
+    restSeconds: number;
     shouldJump: boolean;
   } => {
-    const paired = blockExercises.find((e) => e.id !== completedExId);
-    if (paired) {
-      const pairedDraft = activeDraft.exercises[paired.id];
-      const pairedTargetSets = pairedDraft?.targetSets ?? paired.targetSets;
-      const pairedNextIdx = pairedDraft
-        ? pairedDraft.completedSets.slice(0, pairedTargetSets).findIndex((c) => !c)
-        : -1;
-      if (pairedNextIdx >= 0) {
-        return {
-          exerciseId: paired.id,
-          setIdx: pairedNextIdx,
-          label: `Next: ${shortExerciseName(paired)}, Set ${pairedNextIdx + 1}`,
-          shouldJump: true,
-        };
+    const idx = blockSlots.findIndex((s) => s.id === completedSlotId);
+    const { resolved: currentEx } = getActiveDefForSlot(blockSlots[idx]);
+    const isGiantSet = currentBlock === 'Giant Set';
+
+    if (blockSlots.length > 1 && idx !== -1) {
+      for (let offset = 1; offset < blockSlots.length; offset++) {
+        const candidateSlot = blockSlots[(idx + offset) % blockSlots.length];
+        const candidateDraft = activeDraft.exercises[candidateSlot.id];
+        if (!candidateDraft) continue;
+        const nextUnchecked = candidateDraft.completedSets
+          .slice(0, candidateDraft.targetSets)
+          .findIndex((c) => !c);
+        if (nextUnchecked >= 0) {
+          const { resolved: nextEx } = getActiveDefForSlot(candidateSlot);
+          const wrappedRound = (idx + offset) >= blockSlots.length;
+          const restSeconds = isGiantSet
+            ? wrappedRound
+              ? 60
+              : 30
+            : currentEx.restSeconds || settings.defaultRestSeconds;
+          return {
+            slotId: candidateSlot.id,
+            setIdx: nextUnchecked,
+            label: `Next: ${shortExerciseName(nextEx)} · Set ${nextUnchecked + 1}`,
+            restSeconds,
+            shouldJump: true,
+          };
+        }
       }
     }
 
-    const currentEx = blockExercises.find((e) => e.id === completedExId);
-    const currentDraft = activeDraft.exercises[completedExId];
-    const currentTargetSets = currentDraft?.targetSets ?? currentEx?.targetSets ?? 3;
-    const sameNextIdx = updatedCompletedForEx.slice(0, currentTargetSets).findIndex((c) => !c);
-    if (sameNextIdx >= 0 && currentEx) {
+    const currentDraft = activeDraft.exercises[completedSlotId];
+    const targetSets = currentDraft?.targetSets ?? currentEx.targetSets;
+    const sameNextIdx = updatedCompletedForSlot.slice(0, targetSets).findIndex((c) => !c);
+    if (sameNextIdx >= 0) {
       return {
-        exerciseId: completedExId,
+        slotId: completedSlotId,
         setIdx: sameNextIdx,
-        label: `Next: ${shortExerciseName(currentEx)}, Set ${sameNextIdx + 1}`,
+        label: `Next: ${shortExerciseName(currentEx)} · Set ${sameNextIdx + 1}`,
+        restSeconds: currentEx.restSeconds || settings.defaultRestSeconds,
         shouldJump: false,
       };
     }
 
     return {
-      exerciseId: null,
+      slotId: null,
       setIdx: -1,
       label: nextBlock ? `${currentBlock} done · Next: ${nextBlock}` : 'All sets done · Ready to finish!',
+      restSeconds: currentEx.restSeconds || settings.defaultRestSeconds,
       shouldJump: false,
     };
   };
 
-  const handleToggleSetComplete = (exDef: ExerciseDefinition, setIdx: number) => {
-    const draftEx = activeDraft.exercises[exDef.id];
+  const handleToggleSetComplete = (slot: ExerciseDefinition, exDef: ExerciseDefinition, setIdx: number) => {
+    const draftEx = activeDraft.exercises[slot.id];
     if (!draftEx) return;
     const willComplete = !draftEx.completedSets[setIdx];
 
     const nextCompleted = [...draftEx.completedSets] as [boolean, boolean, boolean];
     nextCompleted[setIdx] = willComplete;
 
-    updateExerciseDraft(exDef.id, (cur) => {
+    updateExerciseDraft(slot.id, (cur) => {
       const nextSets = [...cur.sets] as [number | null, number | null, number | null];
       if (willComplete && nextSets[setIdx] === null) {
         nextSets[setIdx] = exDef.minReps ?? 8;
@@ -478,16 +593,13 @@ export function WorkoutView({
     });
 
     if (willComplete) {
-      const restSec = exDef.restSeconds || settings.defaultRestSeconds;
-      const next = computeNextSupersetTarget(exDef.id, nextCompleted);
-      onStartRestTimer(restSec, next.label);
+      const next = computeNextBlockTarget(slot.id, nextCompleted);
+      onStartRestTimer(next.restSeconds, next.label);
       setUpNextTarget(
-        next.exerciseId && next.setIdx >= 0
-          ? { exerciseId: next.exerciseId, setIdx: next.setIdx }
-          : null,
+        next.slotId && next.setIdx >= 0 ? { slotId: next.slotId, setIdx: next.setIdx } : null,
       );
-      if (next.shouldJump && next.exerciseId) {
-        const targetId = next.exerciseId;
+      if (next.shouldJump && next.slotId) {
+        const targetId = next.slotId;
         window.setTimeout(() => {
           cardRefs.current[targetId]?.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }, 80);
@@ -495,8 +607,27 @@ export function WorkoutView({
     }
   };
 
-  const handleStepReps = (exDef: ExerciseDefinition, setIdx: number, delta: number) => {
-    updateExerciseDraft(exDef.id, (cur) => {
+  const handleSwapSlotExercise = (slot: ExerciseDefinition, currentEx: ExerciseDefinition) => {
+    if (!currentEx.swapAlternativeId) return;
+    const altRaw = getExerciseDefinition(currentEx.swapAlternativeId, activeDraft.sessionId);
+    if (!altRaw) return;
+    const altResolved = resolveExerciseAtLevel(altRaw, settings.exerciseLevels);
+    const altWeight = getWorkingWeightKg(altResolved, settings.exerciseWeights, entries);
+
+    updateExerciseDraft(slot.id, (cur) => ({
+      ...cur,
+      exerciseId: altResolved.id,
+      name: altResolved.name,
+      weightKg: altResolved.isBodyweight && !altResolved.allowsAddedWeight ? 0 : altWeight,
+      swappedFromId: altResolved.id === slot.id ? undefined : slot.id,
+      grip: altResolved.id === 'table-inverted-rows' ? settings.tableRowGrip ?? 'palms-away' : undefined,
+    }));
+    setOpenWeightPickerId(null);
+    onShowToast(`Swapped to ${altResolved.name}`);
+  };
+
+  const handleStepReps = (slotId: string, exDef: ExerciseDefinition, setIdx: number, delta: number) => {
+    updateExerciseDraft(slotId, (cur) => {
       const nextSets = [...cur.sets] as [number | null, number | null, number | null];
       const base = nextSets[setIdx] ?? exDef.minReps ?? 8;
       nextSets[setIdx] = Math.max(0, base + delta);
@@ -504,9 +635,9 @@ export function WorkoutView({
     });
   };
 
-  const handleDirectRepInput = (exerciseId: string, setIdx: number, raw: string) => {
+  const handleDirectRepInput = (slotId: string, setIdx: number, raw: string) => {
     const parsed = raw.trim() === '' ? null : Math.max(0, Math.round(Number(raw)));
-    updateExerciseDraft(exerciseId, (cur) => {
+    updateExerciseDraft(slotId, (cur) => {
       const nextSets = [...cur.sets] as [number | null, number | null, number | null];
       nextSets[setIdx] = Number.isFinite(parsed as number) ? parsed : null;
       return { ...cur, sets: nextSets };
@@ -515,9 +646,9 @@ export function WorkoutView({
 
   const handleBuildSaveEntries = (): WorkoutLogEntry[] => {
     const out: WorkoutLogEntry[] = [];
-    for (const exDefRaw of activeExercises) {
-      const exDef = resolveExerciseAtLevel(exDefRaw, settings.exerciseLevels);
-      const d = activeDraft.exercises[exDef.id];
+    for (const slot of activeExercises) {
+      const { resolved: exDef } = getActiveDefForSlot(slot);
+      const d = activeDraft.exercises[slot.id];
       if (!d || d.skipped) continue;
       const targetSets = d.targetSets ?? exDef.targetSets;
       const hasAnySet = d.sets.slice(0, targetSets).some((v) => v !== null && v > 0);
@@ -528,6 +659,8 @@ export function WorkoutView({
         d.sets[1] ?? null,
         targetSets >= 3 ? d.sets[2] ?? null : null,
       ];
+      const loggedWeight =
+        exDef.isBodyweight && !exDef.allowsAddedWeight ? 0 : d.weightKg ?? 0;
 
       let autoNote = d.notes.trim();
       if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets, targetSets)) {
@@ -535,10 +668,11 @@ export function WorkoutView({
           autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Ready for Lvl ${
             exDef.currentLevel + 1
           }.`;
-        } else if (!exDef.isBodyweight) {
-          autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
-            d.weightKg + 2,
-          )} kg next session.`;
+        } else if (!exDef.isBodyweight && loggedWeight > 0) {
+          autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Try ${formatWeight(
+            clampNuobellWeight(loggedWeight + NUOBELL_STEP_KG),
+            settings.decimalFormat,
+          )} kg next.`;
         }
       }
 
@@ -546,15 +680,17 @@ export function WorkoutView({
         id: `log-${activeDraft.date}-${activeDraft.sessionId}-${exDef.id}-${Date.now()}`,
         date: activeDraft.date,
         session: activeDraft.sessionId === 'A' ? 'Session A' : 'Session B',
-        grouping: exDef.grouping,
+        grouping: slot.grouping,
         exerciseId: exDef.id,
         exercise: exDef.name,
         targetSets,
         sets: cleanSets,
-        weightKg: exDef.isBodyweight ? 0 : d.weightKg,
+        weightKg: loggedWeight,
         rpe: d.rpe,
         notes: autoNote,
         level: exDef.progressionLadder ? exDef.currentLevel : undefined,
+        grip: exDef.id === 'table-inverted-rows' ? d.grip ?? settings.tableRowGrip ?? 'palms-away' : undefined,
+        swappedFromId: d.swappedFromId,
         isPlanned: false,
       });
     }
@@ -609,14 +745,14 @@ export function WorkoutView({
       {/* Block Step Pills */}
       <div className="block-tabs" role="tablist" aria-label="Workout blocks">
         {availableBlocks.map((grp) => {
-          const grpExercises = activeExercises.filter((e) => e.grouping === grp);
-          const grpTotal = grpExercises.reduce((s, e) => {
-            const d = activeDraft.exercises[e.id];
-            if (d?.skipped) return s;
-            return s + (d?.targetSets ?? e.targetSets);
+          const grpSlots = activeExercises.filter((e) => e.grouping === grp);
+          const grpTotal = grpSlots.reduce((s, slot) => {
+            const d = activeDraft.exercises[slot.id];
+            if (!d || d.skipped) return s;
+            return s + (d.targetSets ?? slot.targetSets);
           }, 0);
-          const grpDone = grpExercises.reduce((s, e) => {
-            const d = activeDraft.exercises[e.id];
+          const grpDone = grpSlots.reduce((s, slot) => {
+            const d = activeDraft.exercises[slot.id];
             if (!d || d.skipped) return s;
             return s + d.completedSets.slice(0, d.targetSets).filter(Boolean).length;
           }, 0);
@@ -649,148 +785,195 @@ export function WorkoutView({
       </div>
 
       <p className="block-hint">
-        {blockExercises.length > 1
-          ? `Alternating superset · Rest 45–60s between exercises`
-          : `Optional finisher · ${blockExercises[0]?.restLabel ?? 'Rest 60s'}`}
+        {currentBlock === 'Giant Set'
+          ? 'Giant set · Rest 30s between moves, 60s after each round'
+          : currentBlock === 'Legs'
+          ? 'Lower-body maintenance · Rest 60–90s between sets'
+          : 'Alternating superset · Rest 45–60s between exercises'}
       </p>
 
-      {/* Active Block Exercises (2 cards at most) */}
-      {blockExercises.map((exDefRaw) => {
-        const exDef = resolveExerciseAtLevel(exDefRaw, settings.exerciseLevels);
-        const draftEx = activeDraft.exercises[exDef.id];
+      {/* Active Block Exercises */}
+      {blockSlots.map((slot) => {
+        const draftEx = activeDraft.exercises[slot.id];
         if (!draftEx) return null;
+        const { raw: exRaw, resolved: exDef } = getActiveDefForSlot(slot);
 
-        const status = progressionMap[exDef.id];
         const targetSets = draftEx.targetSets ?? exDef.targetSets;
+        const status =
+          progressionMap[exDef.id] ??
+          computeProgressionForExercise(
+            exRaw,
+            entries,
+            settings.exerciseLevels,
+            settings.exerciseWeights,
+            targetSets,
+          );
         const doneSets = draftEx.completedSets.slice(0, targetSets).filter(Boolean).length;
         const allDone = doneSets === targetSets;
         const hitCeilingLive = checkLiveSetCeilingReached(exDef, draftEx.sets, targetSets);
         const hasNextLevel = Boolean(
           exDef.isBodyweight && exDef.progressionLadder && exDef.currentLevel < exDef.maxLevel,
         );
-
-        const isUpNextCard = Boolean(upNextTarget?.exerciseId === exDef.id && !allDone);
+        const isUpNextCard = Boolean(upNextTarget?.slotId === slot.id && !allDone);
+        const showWeightPicker = openWeightPickerId === slot.id;
+        const needsTableSafety =
+          exDef.id === 'table-inverted-rows' && !settings.tableSafetyAcknowledged;
+        const gripValue: TableRowGrip = draftEx.grip ?? settings.tableRowGrip ?? 'palms-away';
 
         return (
           <article
-            key={exDef.id}
+            key={slot.id}
             ref={(el) => {
-              cardRefs.current[exDef.id] = el;
+              cardRefs.current[slot.id] = el;
             }}
             className={`exercise-card ${allDone ? 'is-complete' : ''} ${
               hitCeilingLive ? 'is-ceiling-celebration' : ''
             } ${isUpNextCard ? 'is-up-next' : ''}`}
           >
+            {needsTableSafety && (
+              <div className="safety-banner" role="alert">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+                  <span>{USER_PROFILE.tableSafetyNote}</span>
+                </div>
+                <button
+                  type="button"
+                  className="chip-btn is-active"
+                  onClick={() => onUpdateSettings({ tableSafetyAcknowledged: true })}
+                >
+                  Got it
+                </button>
+              </div>
+            )}
+
             <div className="exercise-head">
-              <div style={{ minWidth: 0 }}>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                   <h3 className="exercise-name">{exDef.name}</h3>
                   <button
                     type="button"
                     className="subtle-icon-btn"
-                    onClick={() => setInfoExercise(exDefRaw)}
+                    onClick={() => setInfoExercise(exRaw)}
                     aria-label={`Info and history for ${exDef.name}`}
                   >
                     <HelpCircle size={15} />
                   </button>
+                  {exDef.swapAlternativeId && (
+                    <button
+                      type="button"
+                      className="chip-btn"
+                      onClick={() => handleSwapSlotExercise(slot, exDef)}
+                      title="Swap to home alternative"
+                    >
+                      <ArrowLeftRight size={12} />
+                      <span>{draftEx.swappedFromId ? 'Original' : 'Swap'}</span>
+                    </button>
+                  )}
                   {isUpNextCard && upNextTarget && (
                     <span className="badge badge-b">Up next · Set {upNextTarget.setIdx + 1}</span>
                   )}
                 </div>
+
                 <p className="exercise-sub">
                   {exDef.repRangeLabel}
-                  {!exDef.isBodyweight ? ` · ${formatDumbbellSetup(exDef)}` : ''}
+                  {!exDef.isBodyweight || exDef.allowsAddedWeight
+                    ? ` · ${formatDumbbellSetup(exDef)}`
+                    : ''}
                   {exDef.progressionLadder ? ` · Lvl ${exDef.currentLevel}/${exDef.maxLevel}` : ''}
                 </p>
+
                 {status?.lastSets.length ? (
                   <div className="exercise-last-line tabular-nums">
                     Last: {status.lastSets.join(', ')}{' '}
                     {exDef.isBodyweight
-                      ? '(BW)'
+                      ? status.lastWeightKg && status.lastWeightKg > 0
+                        ? `@ +${formatWeight(status.lastWeightKg, settings.decimalFormat)} kg`
+                        : '(BW)'
                       : status.lastWeightKg
-                      ? `@ ${formatWeight(status.lastWeightKg)} kg`
+                      ? `@ ${formatWeight(status.lastWeightKg, settings.decimalFormat)} kg`
                       : ''}
                   </div>
                 ) : null}
-                {!hitCeilingLive && (
-                  <>
-                    {status?.state === 'level_up' && !exDef.isBodyweight && status.recommendedWeightKg && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                        <span className="badge badge-a">
-                          Ready to go up! Try {formatWeight(status.recommendedWeightKg)} kg
-                        </span>
-                        {draftEx.weightKg < status.recommendedWeightKg && (
-                          <button
-                            type="button"
-                            className="chip-btn is-active"
-                            onClick={() =>
-                              updateExerciseDraft(exDef.id, (cur) => ({
-                                ...cur,
-                                weightKg: status.recommendedWeightKg!,
-                              }))
-                            }
-                          >
-                            Try {formatWeight(status.recommendedWeightKg)} kg
-                          </button>
-                        )}
-                      </div>
-                    )}
-                    {status?.state === 'level_up' && exDef.isBodyweight && hasNextLevel && (
-                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                        <span className="badge badge-a">
-                          Ready for Lvl {exDef.currentLevel + 1}!
-                        </span>
+
+                {/* Table Row Grip Toggle */}
+                {exDef.id === 'table-inverted-rows' && (
+                  <div className="grip-toggle-row">
+                    <span style={{ fontSize: 11.5, color: 'var(--text-muted)', fontWeight: 600 }}>
+                      Grip:
+                    </span>
+                    <div className="mini-segmented" role="radiogroup" aria-label="Table row grip">
+                      {(
+                        [
+                          { id: 'palms-away', label: 'Palms away' },
+                          { id: 'palms-toward', label: 'Palms toward you' },
+                        ] as const
+                      ).map((g) => (
                         <button
+                          key={g.id}
                           type="button"
-                          className="chip-btn is-active"
-                          onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                          role="radio"
+                          aria-checked={gripValue === g.id}
+                          className={`mini-segmented-btn ${gripValue === g.id ? 'is-active' : ''}`}
+                          onClick={() => {
+                            updateExerciseDraft(slot.id, (cur) => ({ ...cur, grip: g.id }));
+                            onUpdateSettings({ tableRowGrip: g.id });
+                          }}
                         >
-                          Level Up
+                          {g.label}
                         </button>
-                      </div>
-                    )}
-                    {status?.state === 'close' && (
-                      <div style={{ marginTop: 6 }}>
-                        <span className="badge badge-amber">{status.headline}</span>
-                      </div>
-                    )}
-                    {status?.state !== 'level_up' &&
-                      !exDef.isBodyweight &&
-                      status?.lastWeightKg &&
-                      draftEx.weightKg > status.lastWeightKg && (
-                        <div style={{ marginTop: 6 }}>
-                          <span className="badge badge-a">
-                            Stepped up! Trying {formatWeight(draftEx.weightKg)} kg
-                          </span>
-                        </div>
-                      )}
-                  </>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                {hitCeilingLive && (
+
+                {/* Live Ceiling Celebration OR Progression Guidance Badges */}
+                {hitCeilingLive ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
                     {exDef.isBodyweight ? (
-                      <>
-                        <span className="badge badge-a">
-                          <Award size={11} />{' '}
-                          {hasNextLevel
-                            ? `Ceiling hit — Ready for Lvl ${exDef.currentLevel + 1}!`
-                            : 'Ceiling hit!'}
-                        </span>
-                        {hasNextLevel && (
-                          <button
-                            type="button"
-                            className="chip-btn is-active"
-                            onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
-                          >
-                            Level Up
-                          </button>
-                        )}
-                      </>
-                    ) : draftEx.weightKg >= NUOBELL_MAX_KG ? (
+                      exDef.allowsAddedWeight ? (
+                        (() => {
+                          const nextKg = clampNuobellWeight((draftEx.weightKg ?? 0) + NUOBELL_STEP_KG);
+                          return (
+                            <>
+                              <span className="badge badge-a">
+                                <Award size={11} /> Go heavier: try +{formatWeight(nextKg, settings.decimalFormat)} kg backpack
+                              </span>
+                              <button
+                                type="button"
+                                className="chip-btn is-active"
+                                onClick={() =>
+                                  onSetExerciseWeight(exDef.id, nextKg, { syncActiveDraft: false })
+                                }
+                              >
+                                Save +{formatWeight(nextKg, settings.decimalFormat)} kg next
+                              </button>
+                            </>
+                          );
+                        })()
+                      ) : (
+                        <>
+                          <span className="badge badge-a">
+                            <Award size={11} />{' '}
+                            {hasNextLevel
+                              ? `Ceiling hit — Move up to Lvl ${exDef.currentLevel + 1}!`
+                              : 'Ceiling hit!'}
+                          </span>
+                          {hasNextLevel && (
+                            <button
+                              type="button"
+                              className="chip-btn is-active"
+                              onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                            >
+                              Level Up
+                            </button>
+                          )}
+                        </>
+                      )
+                    ) : draftEx.weightKg !== null && draftEx.weightKg >= NUOBELL_MAX_KG ? (
                       <span className="badge badge-a">
                         <Award size={11} /> Ceiling hit at {NUOBELL_MAX_KG} kg max!
                       </span>
-                    ) : (
+                    ) : draftEx.weightKg !== null ? (
                       (() => {
                         const nextKg = clampNuobellWeight(draftEx.weightKg + NUOBELL_STEP_KG);
                         const alreadyDialedNext =
@@ -798,7 +981,8 @@ export function WorkoutView({
                         return (
                           <>
                             <span className="badge badge-a">
-                              <Award size={11} /> Ceiling hit — Dial {formatWeight(nextKg)} kg next!
+                              <Award size={11} /> Go heavier next: try{' '}
+                              {formatWeight(nextKg, settings.decimalFormat)} kg
                             </span>
                             <button
                               type="button"
@@ -809,19 +993,148 @@ export function WorkoutView({
                               }
                             >
                               {alreadyDialedNext
-                                ? `Next: ${formatWeight(nextKg)} kg ✓`
-                                : `Dial ${formatWeight(nextKg)} kg Next`}
+                                ? `Next: ${formatWeight(nextKg, settings.decimalFormat)} kg ✓`
+                                : `Save ${formatWeight(nextKg, settings.decimalFormat)} kg next`}
                             </button>
                           </>
                         );
                       })()
+                    ) : null}
+                  </div>
+                ) : (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    {status?.state === 'level_up' &&
+                      (!exDef.isBodyweight || exDef.allowsAddedWeight) &&
+                      status.recommendedWeightKg !== null && (
+                        <>
+                          <span className="badge badge-a">
+                            Go heavier: try{' '}
+                            {formatWeight(status.recommendedWeightKg, settings.decimalFormat)} kg
+                          </span>
+                          {(draftEx.weightKg ?? 0) < status.recommendedWeightKg && (
+                            <button
+                              type="button"
+                              className="chip-btn is-active"
+                              onClick={() =>
+                                updateExerciseDraft(slot.id, (cur) => ({
+                                  ...cur,
+                                  weightKg: status.recommendedWeightKg!,
+                                }))
+                              }
+                            >
+                              Try {formatWeight(status.recommendedWeightKg, settings.decimalFormat)} kg
+                            </button>
+                          )}
+                        </>
+                      )}
+
+                    {status?.state === 'level_up' && exDef.isBodyweight && hasNextLevel && (
+                      <>
+                        <span className="badge badge-a">
+                          Ready for Lvl {exDef.currentLevel + 1}!
+                        </span>
+                        <button
+                          type="button"
+                          className="chip-btn is-active"
+                          onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                        >
+                          Level Up
+                        </button>
+                      </>
                     )}
+
+                    {status?.state === 'deload' && status.recommendedWeightKg !== null && (
+                      <>
+                        <span className="badge badge-amber">{status.headline}</span>
+                        {(draftEx.weightKg ?? 0) > status.recommendedWeightKg && (
+                          <button
+                            type="button"
+                            className="chip-btn"
+                            onClick={() =>
+                              updateExerciseDraft(slot.id, (cur) => ({
+                                ...cur,
+                                weightKg: status.recommendedWeightKg!,
+                              }))
+                            }
+                          >
+                            Use {formatWeight(status.recommendedWeightKg, settings.decimalFormat)} kg
+                          </button>
+                        )}
+                      </>
+                    )}
+
+                    {status?.state !== 'level_up' &&
+                      status?.state !== 'deload' &&
+                      exDef.isSmallMuscle &&
+                      status?.lastSets.length > 0 && (
+                        <span className="badge badge-neutral">Add reps first</span>
+                      )}
+
+                    {status?.state === 'close' && !exDef.isSmallMuscle && (
+                      <span className="badge badge-amber">{status.headline}</span>
+                    )}
+
+                    {!exDef.isBodyweight &&
+                      (draftEx.weightKg === null || (beginnerPhase && status?.state === 'new')) && (
+                        <span className="beginner-inline-hint">{USER_PROFILE.beginnerHint}</span>
+                      )}
                   </div>
                 )}
               </div>
 
-              {exDef.isBodyweight ? (
+              {/* Weight Control: Bodyweight badge OR NÜOBELL 2–32 kg picker */}
+              {exDef.isBodyweight && !exDef.allowsAddedWeight ? (
                 <span className="badge badge-neutral">BW</span>
+              ) : exDef.allowsAddedWeight ? (
+                <div className="weight-stepper" aria-label="Added backpack weight">
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="Decrease backpack weight by 2 kg"
+                    disabled={(draftEx.weightKg ?? 0) <= 0}
+                    onClick={() =>
+                      updateExerciseDraft(slot.id, (cur) => ({
+                        ...cur,
+                        weightKg: Math.max(0, (cur.weightKg ?? 0) - NUOBELL_STEP_KG),
+                      }))
+                    }
+                  >
+                    −
+                  </button>
+                  <button
+                    type="button"
+                    className="weight-value-btn tabular-nums"
+                    onClick={() =>
+                      setOpenWeightPickerId(showWeightPicker ? null : slot.id)
+                    }
+                  >
+                    {(draftEx.weightKg ?? 0) > 0
+                      ? `+${formatWeight(draftEx.weightKg ?? 0, settings.decimalFormat)} kg`
+                      : '+0 kg'}
+                  </button>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label="Increase backpack weight by 2 kg"
+                    disabled={(draftEx.weightKg ?? 0) >= NUOBELL_MAX_KG}
+                    onClick={() =>
+                      updateExerciseDraft(slot.id, (cur) => ({
+                        ...cur,
+                        weightKg: Math.min(NUOBELL_MAX_KG, (cur.weightKg ?? 0) + NUOBELL_STEP_KG),
+                      }))
+                    }
+                  >
+                    +
+                  </button>
+                </div>
+              ) : draftEx.weightKg === null ? (
+                <button
+                  type="button"
+                  className="chip-btn is-active"
+                  onClick={() => setOpenWeightPickerId(showWeightPicker ? null : slot.id)}
+                >
+                  Pick kg
+                </button>
               ) : (
                 <div className="weight-stepper" aria-label={`Weight for ${exDef.name}`}>
                   <button
@@ -830,26 +1143,33 @@ export function WorkoutView({
                     aria-label={`Decrease weight by ${NUOBELL_STEP_KG} kg`}
                     disabled={draftEx.weightKg <= NUOBELL_MIN_KG}
                     onClick={() =>
-                      updateExerciseDraft(exDef.id, (cur) => ({
+                      updateExerciseDraft(slot.id, (cur) => ({
                         ...cur,
-                        weightKg: clampNuobellWeight(cur.weightKg - NUOBELL_STEP_KG),
+                        weightKg: clampNuobellWeight((cur.weightKg ?? NUOBELL_MIN_KG) - NUOBELL_STEP_KG),
                       }))
                     }
                   >
-                    -
+                    −
                   </button>
-                  <span className="weight-value tabular-nums">
-                    {formatWeight(draftEx.weightKg)} kg
-                  </span>
+                  <button
+                    type="button"
+                    className="weight-value-btn tabular-nums"
+                    onClick={() =>
+                      setOpenWeightPickerId(showWeightPicker ? null : slot.id)
+                    }
+                    title="Tap to open 2–32 kg picker"
+                  >
+                    {formatWeight(draftEx.weightKg, settings.decimalFormat)} kg
+                  </button>
                   <button
                     type="button"
                     className="stepper-btn"
                     aria-label={`Increase weight by ${NUOBELL_STEP_KG} kg`}
                     disabled={draftEx.weightKg >= NUOBELL_MAX_KG}
                     onClick={() =>
-                      updateExerciseDraft(exDef.id, (cur) => ({
+                      updateExerciseDraft(slot.id, (cur) => ({
                         ...cur,
-                        weightKg: clampNuobellWeight(cur.weightKg + NUOBELL_STEP_KG),
+                        weightKg: clampNuobellWeight((cur.weightKg ?? NUOBELL_MIN_KG) + NUOBELL_STEP_KG),
                       }))
                     }
                   >
@@ -858,6 +1178,41 @@ export function WorkoutView({
                 </div>
               )}
             </div>
+
+            {/* Inline Tap-to-Select 2–32 kg NÜOBELL Grid (Zero Typing) */}
+            {showWeightPicker && (!exDef.isBodyweight || exDef.allowsAddedWeight) && (
+              <div className="weight-picker-grid" role="group" aria-label="Select NÜOBELL weight">
+                {exDef.allowsAddedWeight && (
+                  <button
+                    type="button"
+                    className={`weight-tile tabular-nums ${
+                      (draftEx.weightKg ?? 0) === 0 ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      updateExerciseDraft(slot.id, (cur) => ({ ...cur, weightKg: 0 }));
+                      setOpenWeightPickerId(null);
+                    }}
+                  >
+                    0 kg
+                  </button>
+                )}
+                {NUOBELL_WEIGHTS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    className={`weight-tile tabular-nums ${
+                      draftEx.weightKg === w ? 'is-active' : ''
+                    }`}
+                    onClick={() => {
+                      updateExerciseDraft(slot.id, (cur) => ({ ...cur, weightKg: w }));
+                      setOpenWeightPickerId(null);
+                    }}
+                  >
+                    {w}
+                  </button>
+                ))}
+              </div>
+            )}
 
             {exDef.isTimed && (
               <CarryTimer
@@ -868,7 +1223,7 @@ export function WorkoutView({
                     .slice(0, targetSets)
                     .findIndex((c) => !c);
                   const targetIdx = nextUnchecked === -1 ? 0 : nextUnchecked;
-                  updateExerciseDraft(exDef.id, (cur) => {
+                  updateExerciseDraft(slot.id, (cur) => {
                     const nextSets = [...cur.sets] as [
                       number | null,
                       number | null,
@@ -879,7 +1234,7 @@ export function WorkoutView({
                     nextCompleted[targetIdx] = true;
                     return { ...cur, sets: nextSets, completedSets: nextCompleted };
                   });
-                  onStartRestTimer(exDef.restSeconds, `${exDef.name} · Set ${targetIdx + 1}`);
+                  onStartRestTimer(exDef.restSeconds, `${shortExerciseName(exDef)} · Set ${targetIdx + 1}`);
                 }}
               />
             )}
@@ -889,7 +1244,7 @@ export function WorkoutView({
                 const isChecked = draftEx.completedSets[setIdx];
                 const isUpNextSet = Boolean(
                   !isChecked &&
-                    upNextTarget?.exerciseId === exDef.id &&
+                    upNextTarget?.slotId === slot.id &&
                     upNextTarget.setIdx === setIdx,
                 );
                 const val = draftEx.sets[setIdx];
@@ -907,9 +1262,9 @@ export function WorkoutView({
                         type="button"
                         className="stepper-btn"
                         aria-label={`Decrease set ${setIdx + 1}`}
-                        onClick={() => handleStepReps(exDef, setIdx, -stepAmount)}
+                        onClick={() => handleStepReps(slot.id, exDef, setIdx, -stepAmount)}
                       >
-                        -
+                        −
                       </button>
                       <input
                         type="number"
@@ -919,13 +1274,13 @@ export function WorkoutView({
                         aria-label={`Set ${setIdx + 1} ${exDef.isTimed ? 'seconds' : 'reps'}`}
                         placeholder={exDef.minReps ? String(exDef.minReps) : '—'}
                         value={val ?? ''}
-                        onChange={(e) => handleDirectRepInput(exDef.id, setIdx, e.target.value)}
+                        onChange={(e) => handleDirectRepInput(slot.id, setIdx, e.target.value)}
                       />
                       <button
                         type="button"
                         className="stepper-btn"
                         aria-label={`Increase set ${setIdx + 1}`}
-                        onClick={() => handleStepReps(exDef, setIdx, stepAmount)}
+                        onClick={() => handleStepReps(slot.id, exDef, setIdx, stepAmount)}
                       >
                         +
                       </button>
@@ -933,7 +1288,7 @@ export function WorkoutView({
                     <button
                       type="button"
                       className={`set-check-btn ${isChecked ? 'is-checked' : ''}`}
-                      onClick={() => handleToggleSetComplete(exDef, setIdx)}
+                      onClick={() => handleToggleSetComplete(slot, exDef, setIdx)}
                       aria-label={`Mark set ${setIdx + 1} complete`}
                       aria-pressed={isChecked}
                     >
@@ -950,7 +1305,7 @@ export function WorkoutView({
                 <span>Notes, RPE &amp; Form Cue</span>
                 {draftEx.rpe !== null && (
                   <span className="badge badge-neutral" style={{ marginLeft: 'auto' }}>
-                    RPE {draftEx.rpe}
+                    RPE {formatWeight(draftEx.rpe, settings.decimalFormat)}
                   </span>
                 )}
               </summary>
@@ -967,13 +1322,13 @@ export function WorkoutView({
                         type="button"
                         className={`chip-btn ${draftEx.rpe === rpeVal ? 'is-active' : ''}`}
                         onClick={() =>
-                          updateExerciseDraft(exDef.id, (cur) => ({
+                          updateExerciseDraft(slot.id, (cur) => ({
                             ...cur,
                             rpe: cur.rpe === rpeVal ? null : rpeVal,
                           }))
                         }
                       >
-                        {rpeVal}
+                        {formatWeight(rpeVal, settings.decimalFormat)}
                       </button>
                     ))}
                   </div>
@@ -985,7 +1340,7 @@ export function WorkoutView({
                   placeholder="Optional note..."
                   value={draftEx.notes}
                   onChange={(e) =>
-                    updateExerciseDraft(exDef.id, (cur) => ({
+                    updateExerciseDraft(slot.id, (cur) => ({
                       ...cur,
                       notes: e.target.value,
                     }))
@@ -1127,9 +1482,15 @@ export function WorkoutView({
                 const reps = entry.sets.filter((v): v is number => v !== null).join('/');
                 return (
                   <div key={entry.id} className="clean-list-row is-static">
-                    <span className="clean-list-title">{entry.exercise}</span>
+                    <span className="clean-list-title">
+                      {entry.exercise}
+                      {entry.grip === 'palms-toward' ? ' (palms toward you)' : ''}
+                    </span>
                     <span className="clean-list-meta tabular-nums">
-                      {reps} · {entry.weightKg > 0 ? `${formatWeight(entry.weightKg)} kg` : 'BW'}
+                      {reps} ·{' '}
+                      {entry.weightKg > 0
+                        ? `${formatWeight(entry.weightKg, settings.decimalFormat)} kg`
+                        : 'BW'}
                     </span>
                   </div>
                 );
@@ -1188,6 +1549,7 @@ export function WorkoutView({
         exercise={infoExercise}
         exerciseLevels={settings.exerciseLevels}
         exerciseWeights={settings.exerciseWeights}
+        decimalFormat={settings.decimalFormat}
         progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
         entries={entries}
         onSetExerciseLevel={onSetExerciseLevel}
@@ -1202,6 +1564,7 @@ function ExerciseInfoDialog({
   exercise,
   exerciseLevels,
   exerciseWeights,
+  decimalFormat,
   progression,
   entries,
   onSetExerciseLevel,
@@ -1211,6 +1574,7 @@ function ExerciseInfoDialog({
   exercise: ExerciseDefinition | null;
   exerciseLevels: Record<string, number>;
   exerciseWeights: Record<string, number>;
+  decimalFormat: 'comma' | 'dot';
   progression?: ProgressionStatus;
   entries: WorkoutLogEntry[];
   onSetExerciseLevel: (exerciseId: string, level: number) => void;
@@ -1270,8 +1634,8 @@ function ExerciseInfoDialog({
             (() => {
               const currentWeight = getWorkingWeightKg(resolved, exerciseWeights, entries);
               const canApplyNextKg = Boolean(
-                progression?.state === 'level_up' &&
-                  progression.recommendedWeightKg &&
+                (progression?.state === 'level_up' || progression?.state === 'deload') &&
+                  progression.recommendedWeightKg !== null &&
                   progression.recommendedWeightKg !== currentWeight,
               );
               return (
@@ -1279,7 +1643,7 @@ function ExerciseInfoDialog({
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                     <div>
                       <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.03em' }}>
-                        NUOBELL 232 DIAL
+                        NÜOBELL 232 DIAL
                       </div>
                       <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
                         {resolved.dumbbellCount === 1 ? '1 dumbbell' : '2 dumbbells · each'}
@@ -1291,23 +1655,33 @@ function ExerciseInfoDialog({
                         type="button"
                         className="stepper-btn"
                         aria-label={`Decrease Nuobell dial by ${NUOBELL_STEP_KG} kg`}
-                        disabled={currentWeight <= NUOBELL_MIN_KG}
+                        disabled={currentWeight === null || currentWeight <= NUOBELL_MIN_KG}
                         onClick={() =>
-                          onSetExerciseWeight(resolved.id, currentWeight - NUOBELL_STEP_KG)
+                          onSetExerciseWeight(
+                            resolved.id,
+                            (currentWeight ?? NUOBELL_MIN_KG) - NUOBELL_STEP_KG,
+                          )
                         }
                       >
-                        -
+                        −
                       </button>
                       <span className="weight-value tabular-nums">
-                        {formatWeight(currentWeight)} kg
+                        {currentWeight !== null
+                          ? `${formatWeight(currentWeight, decimalFormat)} kg`
+                          : 'Not set'}
                       </span>
                       <button
                         type="button"
                         className="stepper-btn"
                         aria-label={`Increase Nuobell dial by ${NUOBELL_STEP_KG} kg`}
-                        disabled={currentWeight >= NUOBELL_MAX_KG}
+                        disabled={currentWeight !== null && currentWeight >= NUOBELL_MAX_KG}
                         onClick={() =>
-                          onSetExerciseWeight(resolved.id, currentWeight + NUOBELL_STEP_KG)
+                          onSetExerciseWeight(
+                            resolved.id,
+                            currentWeight !== null
+                              ? currentWeight + NUOBELL_STEP_KG
+                              : Math.max(NUOBELL_MIN_KG, resolved.defaultWeightKg || 6),
+                          )
                         }
                       >
                         +
@@ -1324,7 +1698,7 @@ function ExerciseInfoDialog({
                         onSetExerciseWeight(resolved.id, progression.recommendedWeightKg!)
                       }
                     >
-                      Apply +2 kg → {formatWeight(progression.recommendedWeightKg)} kg
+                      Set {formatWeight(progression.recommendedWeightKg, decimalFormat)} kg
                     </button>
                   )}
                 </div>
@@ -1392,7 +1766,7 @@ function ExerciseInfoDialog({
                   </span>
                   <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 600 }}>
                     {log.sets.filter((v): v is number => v !== null).join('/')} ·{' '}
-                    {log.weightKg > 0 ? `${formatWeight(log.weightKg)} kg` : 'BW'}
+                    {log.weightKg > 0 ? `${formatWeight(log.weightKg, decimalFormat)} kg` : 'BW'}
                   </span>
                 </div>
               ))}

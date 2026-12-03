@@ -172,8 +172,17 @@ export function parseSheetText(rawText: string): {
     const sessionRaw = cols[1]?.trim() || 'Session A';
     const session: 'Session A' | 'Session B' = /b/i.test(sessionRaw) ? 'Session B' : 'Session A';
     const groupingRaw = cols[2]?.trim() || 'Superset 1';
-    const grouping: GroupingType =
-      groupingRaw === 'Superset 2' || groupingRaw === 'Finisher' ? groupingRaw : 'Superset 1';
+    const validGroupings: GroupingType[] = [
+      'Superset 1',
+      'Superset 2',
+      'Superset 3',
+      'Giant Set',
+      'Legs',
+      'Finisher',
+    ];
+    const grouping: GroupingType = validGroupings.includes(groupingRaw as GroupingType)
+      ? (groupingRaw as GroupingType)
+      : 'Superset 1';
     const exercise = cols[3]?.trim() || '';
     if (!exercise) {
       skippedRows++;

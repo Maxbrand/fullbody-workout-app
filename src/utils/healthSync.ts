@@ -469,8 +469,57 @@ export function createSampleHealthSnapshot(): HealthSnapshot {
   };
 }
 
+export function getHealthAgeDays(snapshot: HealthSnapshot | null): number | null {
+  if (!snapshot?.syncedAt) return null;
+  const syncedKey = toLocalDateKey(snapshot.syncedAt);
+  const now = new Date();
+  const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const tSynced = Date.parse(`${syncedKey}T00:00:00Z`);
+  const tToday = Date.parse(`${todayKey}T00:00:00Z`);
+  if (!Number.isFinite(tSynced) || !Number.isFinite(tToday)) return null;
+  return Math.max(0, Math.round((tToday - tSynced) / 86_400_000));
+}
+
+export function formatHealthSyncAge(snapshot: HealthSnapshot | null): string {
+  const days = getHealthAgeDays(snapshot);
+  if (days === null) return 'Not synced';
+  if (days === 0) return 'Synced today';
+  if (days === 1) return 'Synced yesterday';
+  return `Synced ${days} days ago`;
+}
+
+export function isHealthSnapshotFresh(snapshot: HealthSnapshot | null, maxAgeDays = 2): boolean {
+  const days = getHealthAgeDays(snapshot);
+  return days !== null && days <= maxAgeDays;
+}
+
+export function hasLongRunToday(snapshot: HealthSnapshot | null): {
+  durationMin: number;
+  distanceKm?: number;
+  name: string;
+} | null {
+  if (!isHealthSnapshotFresh(snapshot, 2) || !snapshot?.recentActivities.length) return null;
+  const now = new Date();
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+    now.getDate(),
+  ).padStart(2, '0')}`;
+  const runToday = snapshot.recentActivities.find(
+    (act) => act.date === today && act.durationMin >= 30 && /run|cardio|jog|treadmill/i.test(`${act.type} ${act.name}`),
+  );
+  if (!runToday) return null;
+  return {
+    durationMin: runToday.durationMin,
+    distanceKm: runToday.distanceKm,
+    name: runToday.name,
+  };
+}
+
 export function getRecentRunHint(snapshot: HealthSnapshot | null): string | null {
-  if (!snapshot || snapshot.recentActivities.length === 0) return null;
+  if (!isHealthSnapshotFresh(snapshot, 2) || !snapshot || snapshot.recentActivities.length === 0) {
+    return null;
+  }
   const now = new Date();
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
     now.getDate(),
@@ -489,22 +538,17 @@ export function getRecentRunHint(snapshot: HealthSnapshot | null): string | null
 }
 
 export function getHealthTrainingSuggestion(snapshot: HealthSnapshot | null): string | null {
-  if (!snapshot) return null;
+  if (!isHealthSnapshotFresh(snapshot, 2) || !snapshot) return null;
+  const syncAgeLabel = formatHealthSyncAge(snapshot);
   const hint = getRecentRunHint(snapshot);
   if (hint) {
-    const latest = snapshot.recentActivities[0];
-    const now = new Date();
-    const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
-      now.getDate(),
-    ).padStart(2, '0')}`;
-    const isHeavyToday =
-      latest.date === today && ((latest.distanceKm ?? 0) >= 8 || latest.durationMin >= 45);
-    return isHeavyToday
-      ? `${hint} · Consider 2 sets for fresher legs`
-      : `${hint} · Keep lower body controlled`;
+    const longRun = hasLongRunToday(snapshot);
+    return longRun
+      ? `${hint} · Suggest skipping legs today (${syncAgeLabel.toLowerCase()})`
+      : `${hint} (${syncAgeLabel.toLowerCase()})`;
   }
   if (snapshot.stepsToday !== null && snapshot.stepsToday > 0) {
-    return `${snapshot.stepsToday.toLocaleString('en-US')} steps today`;
+    return `${snapshot.stepsToday.toLocaleString('de-DE')} steps · ${syncAgeLabel}`;
   }
   return null;
 }

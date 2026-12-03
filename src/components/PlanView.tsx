@@ -8,8 +8,10 @@ import {
   SESSIONS,
   SPREADSHEET_TITLE,
   SPREADSHEET_URL,
+  USER_PROFILE,
 } from '../data/sheetData';
-import { AppSettings, ScheduleMode, ThemePreference, WorkoutLogEntry } from '../types';
+import { AppSettings, HealthSnapshot, ThemePreference, WorkoutLogEntry } from '../types';
+import { formatHealthSyncAge, isHealthSnapshotFresh } from '../utils/healthSync';
 import {
   formatDumbbellSetup,
   formatWeight,
@@ -22,18 +24,12 @@ import { ExerciseIllustration } from './ExerciseIllustration';
 interface PlanViewProps {
   entries: WorkoutLogEntry[];
   settings: AppSettings;
+  healthData: HealthSnapshot | null;
   healthConnected: boolean;
   onOpenHealthSync: () => void;
   onSetExerciseWeight: (exerciseId: string, weightKg: number) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
-
-const SCHEDULE_2X = [
-  { day: 'W1 Tue', session: 'A' },
-  { day: 'W1 Fri', session: 'B' },
-  { day: 'W2 Tue', session: 'A' },
-  { day: 'W2 Fri', session: 'B' },
-];
 
 const SCHEDULE_3X = [
   { day: 'W1 Mon', session: 'A' },
@@ -47,13 +43,21 @@ const SCHEDULE_3X = [
 export function PlanView({
   entries,
   settings,
+  healthData,
   healthConnected,
   onOpenHealthSync,
   onSetExerciseWeight,
   onUpdateSettings,
 }: PlanViewProps) {
-  const schedule = settings.scheduleMode === '2x' ? SCHEDULE_2X : SCHEDULE_3X;
   const weightedExercises = ALL_UNIQUE_EXERCISES.filter((ex) => !ex.isBodyweight);
+  const syncAge = formatHealthSyncAge(healthData);
+  const isFresh = isHealthSnapshotFresh(healthData, 2);
+
+  const healthStatusLabel = healthConnected
+    ? 'Connected'
+    : healthData
+    ? `Cached · ${syncAge}${!isFresh ? ' (stale)' : ''}`
+    : 'Not connected';
 
   return (
     <div className="stack-gap">
@@ -61,8 +65,10 @@ export function PlanView({
       <section className="card stack-gap-sm">
         <div className="section-header" style={{ alignItems: 'center' }}>
           <div>
-            <h2 className="section-title">Full-Body A/B Plan</h2>
-            <p className="section-desc">{SPREADSHEET_TITLE}</p>
+            <h2 className="section-title">3x/wk Alternating A/B Plan</h2>
+            <p className="section-desc">
+              {SPREADSHEET_TITLE} · {USER_PROFILE.heightCm} cm · Daily protein {USER_PROFILE.proteinTargetRange}
+            </p>
           </div>
           <a
             href={SPREADSHEET_URL}
@@ -75,25 +81,13 @@ export function PlanView({
           </a>
         </div>
 
-        {/* Compact Weekly Schedule */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap', paddingTop: 4 }}>
-          <span style={{ fontSize: 13, fontWeight: 700 }}>Weekly Schedule</span>
-          <div style={{ display: 'flex', gap: 6 }}>
-            {(['2x', '3x'] as ScheduleMode[]).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                className={`chip-btn ${settings.scheduleMode === mode ? 'is-active' : ''}`}
-                onClick={() => onUpdateSettings({ scheduleMode: mode })}
-              >
-                {mode === '2x' ? '2x/wk (Tue & Fri)' : '3x/wk (A-B-A)'}
-              </button>
-            ))}
-          </div>
+          <span style={{ fontSize: 13, fontWeight: 700 }}>3x / week · Alternating</span>
+          <span className="badge badge-neutral">Next = opposite of last completed</span>
         </div>
 
         <div className="schedule-row">
-          {schedule.map((slot) => (
+          {SCHEDULE_3X.map((slot) => (
             <div key={slot.day} className="schedule-chip">
               <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{slot.day}</span>
               <span className={`badge ${slot.session === 'A' ? 'badge-a' : 'badge-b'}`}>
@@ -148,9 +142,13 @@ export function PlanView({
                       </details>
                     </div>
                     <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
-                      {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
+                      {getEffectiveTargetSets(ex, false)} ×{' '}
                       {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
-                      {ex.isBodyweight ? ' · BW' : ` · ${formatWeight(dialKg)} kg`}
+                      {ex.isBodyweight
+                        ? ' · BW'
+                        : dialKg !== null
+                        ? ` · ${formatWeight(dialKg, settings.decimalFormat)} kg`
+                        : ' · Not set'}
                     </span>
                   </div>
                 );
@@ -160,11 +158,11 @@ export function PlanView({
         );
       })}
 
-      {/* Collapsible Nuobell 232 Dial Settings */}
+      {/* Collapsible NÜOBELL 232 Dial Settings */}
       <details className="card guide-accordion">
         <summary className="guide-accordion-summary">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-            <strong style={{ fontSize: 15 }}>Nuobell 232 Dial Settings</strong>
+            <strong style={{ fontSize: 15 }}>NÜOBELL 232 Dial Settings</strong>
             <span className="badge badge-neutral">2–32 kg · ±2 kg</span>
           </div>
           <ChevronDown size={16} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
@@ -184,18 +182,27 @@ export function PlanView({
                     type="button"
                     className="stepper-btn"
                     aria-label={`Decrease ${ex.name} weight by ${NUOBELL_STEP_KG} kg`}
-                    disabled={dialKg <= NUOBELL_MIN_KG}
-                    onClick={() => onSetExerciseWeight(ex.id, dialKg - NUOBELL_STEP_KG)}
+                    disabled={dialKg === null || dialKg <= NUOBELL_MIN_KG}
+                    onClick={() =>
+                      onSetExerciseWeight(ex.id, (dialKg ?? NUOBELL_MIN_KG) - NUOBELL_STEP_KG)
+                    }
                   >
-                    -
+                    −
                   </button>
-                  <span className="weight-value tabular-nums">{formatWeight(dialKg)} kg</span>
+                  <span className="weight-value tabular-nums">
+                    {dialKg !== null ? `${formatWeight(dialKg, settings.decimalFormat)} kg` : 'Not set'}
+                  </span>
                   <button
                     type="button"
                     className="stepper-btn"
                     aria-label={`Increase ${ex.name} weight by ${NUOBELL_STEP_KG} kg`}
-                    disabled={dialKg >= NUOBELL_MAX_KG}
-                    onClick={() => onSetExerciseWeight(ex.id, dialKg + NUOBELL_STEP_KG)}
+                    disabled={dialKg !== null && dialKg >= NUOBELL_MAX_KG}
+                    onClick={() =>
+                      onSetExerciseWeight(
+                        ex.id,
+                        dialKg !== null ? dialKg + NUOBELL_STEP_KG : Math.max(NUOBELL_MIN_KG, ex.defaultWeightKg || 6),
+                      )
+                    }
                   >
                     +
                   </button>
@@ -225,7 +232,7 @@ export function PlanView({
 
       {/* Compact Preferences */}
       <section className="card stack-gap-sm">
-        <h3 className="section-title" style={{ fontSize: 15 }}>
+        <h3 className="section-title" style={{ fontSize: 16 }}>
           Preferences
         </h3>
 
@@ -249,7 +256,7 @@ export function PlanView({
           <div>
             <span style={{ fontSize: 13, fontWeight: 600 }}>Google Health Sync</span>
             <span style={{ fontSize: 12, color: 'var(--text-muted)', marginLeft: 8 }}>
-              {healthConnected ? 'Connected' : 'Not connected'}
+              {healthStatusLabel}
             </span>
           </div>
           <button type="button" className="btn btn-secondary btn-sm" onClick={onOpenHealthSync}>

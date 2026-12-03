@@ -11,11 +11,14 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import { ALL_UNIQUE_EXERCISES, SPREADSHEET_URL } from '../data/sheetData';
+import { ALL_UNIQUE_EXERCISES, MUSCLE_LABELS, SPREADSHEET_URL } from '../data/sheetData';
 import { AppSettings, HealthSnapshot, WorkoutLogEntry } from '../types';
+import { formatHealthSyncAge, isHealthSnapshotFresh } from '../utils/healthSync';
 import {
   computeKPIs,
   computeProgressionForExercise,
+  computeWeeklyMuscleSets,
+  formatDecimal,
   formatWeight,
   getEntryTotalLoad,
   isPlannedEntry,
@@ -68,21 +71,24 @@ export function HistoryView({
   const [pasteInput, setPasteInput] = useState('');
 
   const kpis = useMemo(() => computeKPIs(entries), [entries]);
+  const weeklyMuscleSets = useMemo(() => computeWeeklyMuscleSets(entries), [entries]);
   const progressions = useMemo(
     () =>
       ALL_UNIQUE_EXERCISES.map((ex) =>
         computeProgressionForExercise(
           ex,
           entries,
-          settings.mainSetCount,
           settings.exerciseLevels,
           settings.exerciseWeights,
         ),
       ),
-    [entries, settings.mainSetCount, settings.exerciseLevels, settings.exerciseWeights],
+    [entries, settings.exerciseLevels, settings.exerciseWeights],
   );
   const readyOrClose = useMemo(
-    () => progressions.filter((p) => p.state === 'level_up' || p.state === 'close'),
+    () =>
+      progressions.filter(
+        (p) => p.state === 'level_up' || p.state === 'close' || p.state === 'deload',
+      ),
     [progressions],
   );
 
@@ -145,6 +151,9 @@ export function HistoryView({
     );
   };
 
+  const syncAge = formatHealthSyncAge(healthData);
+  const healthIsFresh = isHealthSnapshotFresh(healthData, 2);
+
   return (
     <div className="stack-gap">
       {/* Compact Stats + Sync Controls */}
@@ -183,25 +192,59 @@ export function HistoryView({
           <div>
             <span className="kpi-label">Volume</span>
             <strong className="kpi-value-sm tabular-nums">
-              {kpis.totalVolumeKg.toLocaleString('en-US')} kg
+              {kpis.totalVolumeKg.toLocaleString('de-DE')} kg
             </strong>
           </div>
         </div>
       </section>
 
-      {/* Health & Runs (shown only when synced or previewed) */}
+      {/* Weekly Sets per Muscle (Monday–Sunday) */}
+      <section className="card stack-gap-sm">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, flexWrap: 'wrap' }}>
+          <h3 className="section-title" style={{ fontSize: 16 }}>
+            Weekly Sets per Muscle
+          </h3>
+          <span style={{ fontSize: 11.5, color: 'var(--text-subtle)' }}>
+            Direct = 1 · Secondary = {formatDecimal(0.5, settings.decimalFormat)}
+          </span>
+        </div>
+
+        <div className="muscle-grid">
+          {MUSCLE_LABELS.map((m) => {
+            const val = weeklyMuscleSets[m.id] ?? 0;
+            return (
+              <div key={m.id} className="muscle-cell">
+                <span className="muscle-label">{m.label}</span>
+                <strong className="muscle-val tabular-nums">
+                  {formatDecimal(val, settings.decimalFormat)}
+                </strong>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Health & Runs (shows honest sync age & cached state) */}
       {healthData && (
         <section className="card stack-gap-sm">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <h3 className="section-title" style={{ fontSize: 15 }}>
-              Health &amp; Runs
-            </h3>
-            {healthData.source === 'sample' ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <div>
+              <h3 className="section-title" style={{ fontSize: 16 }}>
+                Health &amp; Runs
+              </h3>
+              <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+                {syncAge}
+                {!healthIsFresh ? ' · Hidden from home (>2 days old)' : ''}
+              </span>
+            </div>
+            {healthConnected ? (
+              <span className="badge badge-a">Connected</span>
+            ) : healthData.source === 'sample' ? (
               <span className="badge badge-amber">Sample</span>
             ) : healthData.source === 'takeout-csv' ? (
               <span className="badge badge-b">Takeout CSV</span>
             ) : (
-              <span className="badge badge-a">Google Health</span>
+              <span className="badge badge-amber">Cached</span>
             )}
           </div>
 
@@ -210,7 +253,7 @@ export function HistoryView({
               <span className="kpi-label">Steps</span>
               <strong className="tabular-nums" style={{ fontSize: 15 }}>
                 {healthData.stepsToday !== null
-                  ? healthData.stepsToday.toLocaleString('en-US')
+                  ? healthData.stepsToday.toLocaleString('de-DE')
                   : '—'}
               </strong>
             </div>
@@ -218,14 +261,16 @@ export function HistoryView({
               <span className="kpi-label">7d Avg</span>
               <strong className="tabular-nums" style={{ fontSize: 15 }}>
                 {healthData.steps7dAvg !== null
-                  ? healthData.steps7dAvg.toLocaleString('en-US')
+                  ? healthData.steps7dAvg.toLocaleString('de-DE')
                   : '—'}
               </strong>
             </div>
             <div>
               <span className="kpi-label">Weight</span>
               <strong className="tabular-nums" style={{ fontSize: 15 }}>
-                {healthData.weightKg !== null ? `${healthData.weightKg} kg` : '—'}
+                {healthData.weightKg !== null
+                  ? `${formatDecimal(healthData.weightKg, settings.decimalFormat)} kg`
+                  : '—'}
               </strong>
             </div>
           </div>
@@ -240,7 +285,7 @@ export function HistoryView({
                   </div>
                   <span className="clean-list-meta tabular-nums">
                     {[
-                      act.distanceKm ? `${act.distanceKm} km` : null,
+                      act.distanceKm ? `${formatDecimal(act.distanceKm, settings.decimalFormat)} km` : null,
                       act.durationMin ? `${act.durationMin}m` : null,
                       act.avgHr ? `${act.avgHr} bpm` : null,
                     ]
@@ -254,15 +299,15 @@ export function HistoryView({
         </section>
       )}
 
-      {/* Weight & Level Jumps — Compact Progression */}
+      {/* Weight & Level Jumps */}
       <section className="card stack-gap-sm">
-        <h3 className="section-title" style={{ fontSize: 15 }}>
+        <h3 className="section-title" style={{ fontSize: 16 }}>
           Next Up — Weight &amp; Level Jumps
         </h3>
 
         {readyOrClose.length === 0 ? (
           <p className="section-desc" style={{ margin: 0 }}>
-            Keep building reps toward your ceiling on each exercise.
+            Add reps cleanly toward your ceiling on each exercise.
           </p>
         ) : (
           <div className="clean-list">
@@ -276,15 +321,15 @@ export function HistoryView({
                   onSetExerciseLevel,
               );
               const canDialWeight = Boolean(
-                item.state === 'level_up' &&
-                  !item.isBodyweight &&
-                  item.recommendedWeightKg &&
+                (item.state === 'level_up' || item.state === 'deload') &&
+                  (!item.isBodyweight || item.allowsAddedWeight) &&
+                  item.recommendedWeightKg !== null &&
                   onSetExerciseWeight,
               );
               return (
                 <div key={item.exerciseId} className="clean-list-row is-static">
                   <div className="clean-list-left" style={{ flex: 1 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                       <span className="clean-list-title">{item.exerciseName}</span>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                         <span
@@ -305,7 +350,7 @@ export function HistoryView({
                             Level Up
                           </button>
                         )}
-                        {canDialWeight && item.recommendedWeightKg && (
+                        {canDialWeight && item.recommendedWeightKg !== null && (
                           <button
                             type="button"
                             className="chip-btn is-active"
@@ -313,7 +358,7 @@ export function HistoryView({
                               onSetExerciseWeight!(item.exerciseId, item.recommendedWeightKg!)
                             }
                           >
-                            Dial {formatWeight(item.recommendedWeightKg)} kg
+                            Set {formatWeight(item.recommendedWeightKg, settings.decimalFormat)} kg
                           </button>
                         )}
                       </div>
@@ -353,97 +398,109 @@ export function HistoryView({
       {groupedSessions.length === 0 ? (
         <section className="card">
           <p className="section-desc" style={{ margin: 0 }}>
-            No workouts logged yet — finish a session on the Train tab to see your log and Double Progression here.
+            No workouts logged yet — finish a session on the Train tab to see your log and progression here.
           </p>
         </section>
       ) : (
         groupedSessions.map((group) => {
-        const isPlannedGroup = group.items.every(isPlannedEntry);
-        const totalVol = group.items.reduce(
-          (sum, item) => sum + (isPlannedEntry(item) ? 0 : getEntryTotalLoad(item)),
-          0,
-        );
+          const isPlannedGroup = group.items.every(isPlannedEntry);
+          const totalVol = group.items.reduce(
+            (sum, item) => sum + (isPlannedEntry(item) ? 0 : getEntryTotalLoad(item)),
+            0,
+          );
 
-        return (
-          <section key={`${group.date}-${group.session}`} className="card stack-gap-sm">
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <strong className="tabular-nums" style={{ fontSize: 15 }}>
-                  {group.date}
-                </strong>
-                <span
-                  className={`badge ${group.session === 'Session A' ? 'badge-a' : 'badge-b'}`}
-                >
-                  {group.session}
-                </span>
-                {isPlannedGroup && <span className="badge badge-amber">Planned</span>}
+          return (
+            <section key={`${group.date}-${group.session}`} className="card stack-gap-sm">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <strong className="tabular-nums" style={{ fontSize: 15 }}>
+                    {group.date}
+                  </strong>
+                  <span
+                    className={`badge ${group.session === 'Session A' ? 'badge-a' : 'badge-b'}`}
+                  >
+                    {group.session}
+                  </span>
+                  {isPlannedGroup && <span className="badge badge-amber">Planned</span>}
+                </div>
+
+                {!isPlannedGroup && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {healthConfigured && onPushSessionToHealth && (
+                      <button
+                        type="button"
+                        className="chip-btn"
+                        onClick={() =>
+                          void onPushSessionToHealth(group.date, group.session, group.items)
+                        }
+                      >
+                        <Activity size={11} />
+                        <span>Sync to Health</span>
+                      </button>
+                    )}
+                    <span className="quiet-meta tabular-nums">
+                      {Math.round(totalVol).toLocaleString('de-DE')} kg
+                    </span>
+                  </div>
+                )}
               </div>
 
-              {!isPlannedGroup && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {healthConfigured && onPushSessionToHealth && (
-                    <button
-                      type="button"
-                      className="chip-btn"
-                      onClick={() =>
-                        void onPushSessionToHealth(group.date, group.session, group.items)
-                      }
-                    >
-                      <Activity size={11} />
-                      <span>Sync to Health</span>
-                    </button>
-                  )}
-                  <span className="quiet-meta tabular-nums">
-                    {Math.round(totalVol).toLocaleString('en-US')} kg
-                  </span>
-                </div>
-              )}
-            </div>
+              <div className="clean-list">
+                {group.items.map((item) => {
+                  const planned = isPlannedEntry(item);
+                  const setsStr = planned
+                    ? 'Planned'
+                    : item.sets
+                        .slice(0, item.targetSets)
+                        .map((v) => (v === null ? '—' : String(v)))
+                        .join('/');
+                  const gripNote =
+                    item.grip === 'palms-toward'
+                      ? 'Palms toward you'
+                      : item.grip === 'palms-away'
+                      ? 'Palms away'
+                      : null;
+                  const subParts = [gripNote, item.notes].filter(Boolean);
 
-            <div className="clean-list">
-              {group.items.map((item) => {
-                const planned = isPlannedEntry(item);
-                const setsStr = planned
-                  ? 'Planned'
-                  : item.sets
-                      .slice(0, item.targetSets)
-                      .map((v) => (v === null ? '—' : String(v)))
-                      .join('/');
-
-                return (
-                  <div key={item.id} className="clean-list-row is-static">
-                    <div className="clean-list-left">
-                      <span className="clean-list-title">{item.exercise}</span>
-                      {item.notes && <span className="clean-list-sub">{item.notes}</span>}
+                  return (
+                    <div key={item.id} className="clean-list-row is-static">
+                      <div className="clean-list-left">
+                        <span className="clean-list-title">{item.exercise}</span>
+                        {subParts.length > 0 && (
+                          <span className="clean-list-sub">{subParts.join(' · ')}</span>
+                        )}
+                      </div>
+                      <div className="clean-list-right">
+                        <span className="clean-list-meta tabular-nums">
+                          {setsStr} ·{' '}
+                          {item.weightKg > 0
+                            ? `${formatWeight(item.weightKg, settings.decimalFormat)} kg`
+                            : 'BW'}
+                        </span>
+                        <button
+                          type="button"
+                          className="subtle-icon-btn"
+                          aria-label={`Edit ${item.exercise}`}
+                          onClick={() => setEditingEntry({ ...item })}
+                        >
+                          <Edit3 size={14} />
+                        </button>
+                        <button
+                          type="button"
+                          className="subtle-icon-btn"
+                          aria-label={`Delete ${item.exercise}`}
+                          onClick={() => setDeletingEntry(item)}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
                     </div>
-                    <div className="clean-list-right">
-                      <span className="clean-list-meta tabular-nums">
-                        {setsStr} · {item.weightKg > 0 ? `${formatWeight(item.weightKg)} kg` : 'BW'}
-                      </span>
-                      <button
-                        type="button"
-                        className="subtle-icon-btn"
-                        aria-label={`Edit ${item.exercise}`}
-                        onClick={() => setEditingEntry({ ...item })}
-                      >
-                        <Edit3 size={14} />
-                      </button>
-                      <button
-                        type="button"
-                        className="subtle-icon-btn"
-                        aria-label={`Delete ${item.exercise}`}
-                        onClick={() => setDeletingEntry(item)}
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })
+                  );
+                })}
+              </div>
+            </section>
+          );
+        })
       )}
 
       {/* Google Sheets Sync Dialog */}
@@ -619,7 +676,7 @@ export function HistoryView({
                 <input
                   type="number"
                   min={0}
-                  step={0.5}
+                  step={2}
                   className="notes-input tabular-nums"
                   value={editingEntry.weightKg}
                   onChange={(e) =>
@@ -680,9 +737,9 @@ export function HistoryView({
               onClick={() => {
                 if (deletingEntry) {
                   onDeleteEntry(deletingEntry.id);
+                  setDeletingEntry(null);
                   onShowToast('Entry deleted');
                 }
-                setDeletingEntry(null);
               }}
             >
               Delete
@@ -690,11 +747,9 @@ export function HistoryView({
           </>
         }
       >
-        {deletingEntry && (
-          <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
-            Remove <strong>{deletingEntry.exercise}</strong> from {deletingEntry.date}?
-          </p>
-        )}
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--text-muted)' }}>
+          Remove <strong>{deletingEntry?.exercise}</strong> from {deletingEntry?.date}?
+        </p>
       </ModalDialog>
     </div>
   );

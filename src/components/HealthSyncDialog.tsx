@@ -9,7 +9,12 @@ import {
   Upload,
 } from 'lucide-react';
 import { GoogleHealthStatus, HealthSnapshot } from '../types';
-import { createSampleHealthSnapshot, parseGoogleTakeoutCSV } from '../utils/healthSync';
+import {
+  createSampleHealthSnapshot,
+  formatHealthSyncAge,
+  isHealthSnapshotFresh,
+  parseGoogleTakeoutCSV,
+} from '../utils/healthSync';
 import { ModalDialog } from './ModalDialog';
 
 interface HealthSyncDialogProps {
@@ -51,19 +56,24 @@ export function HealthSyncDialog({
   const currentOrigin =
     typeof window !== 'undefined' ? window.location.origin : 'https://ab-workout-coach-max.web.app';
 
+  const syncAgeLabel = formatHealthSyncAge(healthData);
+  const isFresh = isHealthSnapshotFresh(healthData, 2);
+
   const badgeLabel = status.connected
     ? 'Connected'
     : healthData?.source === 'sample'
     ? 'Sample preview'
     : healthData?.source === 'takeout-csv'
     ? 'Takeout CSV'
+    : healthData
+    ? 'Cached · Reconnect to refresh'
     : 'Not connected';
 
   const badgeClass = status.connected
     ? 'badge-a'
-    : healthData?.source === 'sample'
+    : healthData?.source === 'sample' || (healthData && !isFresh)
     ? 'badge-amber'
-    : healthData?.source === 'takeout-csv'
+    : healthData
     ? 'badge-b'
     : 'badge-neutral';
 
@@ -108,19 +118,33 @@ export function HealthSyncDialog({
       open={open}
       onClose={onClose}
       title="Google Health Sync"
-      subtitle="Sync runs, activity, and finished workouts to guide exercises and progression."
+      subtitle="Sync runs, steps, and finished workouts to optimize progression."
       maxWidth="md"
     >
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
         <span className={`badge ${badgeClass}`}>
           <Activity size={11} /> {badgeLabel}
         </span>
-        {status.lastSyncedAt && (
+        {healthData && (
           <span className="quiet-meta" style={{ fontSize: 12 }}>
-            Synced {new Date(status.lastSyncedAt).toLocaleString()}
+            {syncAgeLabel}
           </span>
         )}
       </div>
+
+      {healthData && !isFresh && (
+        <div
+          style={{
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-sm)',
+            background: 'var(--amber-soft)',
+            color: 'var(--amber)',
+            fontSize: 12,
+          }}
+        >
+          Cached data is more than 2 days old, so it is hidden from the home screen until you sync again.
+        </div>
+      )}
 
       {errorMsg && (
         <div
@@ -166,7 +190,7 @@ export function HealthSyncDialog({
           </label>
 
           <button type="submit" className="btn btn-primary btn-sm" disabled={isSyncing}>
-            <span>{isSyncing ? 'Connecting…' : 'Connect & Sync Google Health'}</span>
+            <span>{isSyncing ? 'Connecting…' : healthData ? 'Reconnect & Refresh Google Health' : 'Connect & Sync Google Health'}</span>
           </button>
         </form>
       )}
@@ -201,7 +225,7 @@ export function HealthSyncDialog({
           </div>
           <div>
             <strong>4. Create Web OAuth Client:</strong> Add this{' '}
-            <strong>Authorized JavaScript origin</strong> (no Client Secret needed):
+            <strong>Authorized JavaScript origin</strong>:
             <div className="code-copy-row" style={{ marginTop: 6 }}>
               <code>{currentOrigin}</code>
               <button

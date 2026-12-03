@@ -1,9 +1,26 @@
 export type SessionId = 'A' | 'B';
-export type GroupingType = 'Superset 1' | 'Superset 2' | 'Finisher';
-export type NavTab = 'workout' | 'history' | 'plan';
+export type GroupingType =
+  | 'Superset 1'
+  | 'Superset 2'
+  | 'Superset 3'
+  | 'Giant Set'
+  | 'Legs'
+  | 'Finisher';
+export type NavTab = 'workout' | 'history' | 'body' | 'plan';
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type DecimalFormat = 'comma' | 'dot';
 export type ScheduleMode = '2x' | '3x';
+export type TableRowGrip = 'palms-away' | 'palms-toward';
+
+export type MuscleGroup =
+  | 'biceps'
+  | 'triceps'
+  | 'chest'
+  | 'back'
+  | 'side_delts'
+  | 'rear_delts'
+  | 'abs'
+  | 'legs';
 
 export interface ProgressionLevel {
   level: number;
@@ -12,6 +29,7 @@ export interface ProgressionLevel {
   minReps: number;
   maxReps: number;
   cue: string;
+  allowsAddedWeight?: boolean;
 }
 
 export interface ExerciseDefinition {
@@ -28,6 +46,10 @@ export interface ExerciseDefinition {
   isBodyweight: boolean;
   isMaxReps: boolean;
   isTimed: boolean;
+  isSmallMuscle?: boolean;
+  allowsAddedWeight?: boolean;
+  swapAlternativeId?: string;
+  muscleWeights: Partial<Record<MuscleGroup, number>>;
   defaultWeightKg: number;
   dumbbellCount?: 1 | 2;
   restSeconds: number;
@@ -71,10 +93,18 @@ export interface WorkoutLogEntry {
   rpe: number | null;
   notes: string;
   level?: number;
+  grip?: TableRowGrip;
+  swappedFromId?: string;
   isPlanned?: boolean;
 }
 
-export type ProgressionState = 'level_up' | 'close' | 'building' | 'bodyweight' | 'new';
+export type ProgressionState =
+  | 'level_up'
+  | 'close'
+  | 'building'
+  | 'deload'
+  | 'bodyweight'
+  | 'new';
 
 export interface ProgressionStatus {
   exerciseId: string;
@@ -90,6 +120,8 @@ export interface ProgressionStatus {
   maxReps: number | null;
   isTimed: boolean;
   isBodyweight: boolean;
+  isSmallMuscle?: boolean;
+  allowsAddedWeight?: boolean;
   currentLevel?: number;
   maxLevel?: number;
   nextLevelName?: string;
@@ -105,9 +137,11 @@ export interface ActiveExerciseDraft {
   targetSets: number;
   sets: [number | null, number | null, number | null];
   completedSets: [boolean, boolean, boolean];
-  weightKg: number;
+  weightKg: number | null;
   rpe: number | null;
   notes: string;
+  grip?: TableRowGrip;
+  swappedFromId?: string;
   skipped: boolean;
 }
 
@@ -116,6 +150,7 @@ export interface ActiveWorkoutDraft {
   date: string;
   startedAt: number;
   expressMode: boolean;
+  skipLegs?: boolean;
   mainSetCount: 2 | 3;
   resumedPlannedDate?: string;
   exercises: Record<string, ActiveExerciseDraft>;
@@ -131,6 +166,19 @@ export interface AppSettings {
   mainSetCount: 2 | 3;
   exerciseLevels: Record<string, number>;
   exerciseWeights: Record<string, number>;
+  beginnerStartedAt?: string;
+  tableSafetyAcknowledged?: boolean;
+  tableRowGrip?: TableRowGrip;
+}
+
+export interface BodyCheckIn {
+  id: string;
+  date: string; // YYYY-MM-DD
+  weightKg: number | null;
+  waistCm: number | null;
+  armCm: number | null;
+  hasPhoto?: boolean;
+  notes?: string;
 }
 
 export interface WorkoutKPIs {
@@ -165,6 +213,7 @@ export interface HealthSnapshot {
 export interface GoogleHealthStatus {
   clientId: string;
   connected: boolean;
-  expiresAt: number | null;
+  hasCachedData?: boolean;
   lastSyncedAt: string | null;
+  expiresAt: number | null;
 }

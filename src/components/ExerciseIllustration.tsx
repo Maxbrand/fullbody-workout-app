@@ -45,8 +45,32 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
 
     case 'single-arm-db-row':
       return {
-        title: 'Single-Arm Dumbbell Row Form',
-        caption: 'Flat back · sweep dumbbell toward hip (not straight up)',
+        title: 'Lat-Style Single-Arm Dumbbell Row Form',
+        caption: 'Flat back · pull elbow back toward hip, not straight up to chest',
+      };
+
+    case 'overhead-triceps-ext':
+      return {
+        title: 'Overhead Dumbbell Triceps Extension Form',
+        caption: '1 DB both hands · elbows pointed up & close · deep behind-head stretch',
+      };
+
+    case 'close-grip-floor-press':
+      return {
+        title: 'Close-Grip Dumbbell Floor Press Form',
+        caption: 'On floor · DBs touching, palms inward · elbows stop gently on floor',
+      };
+
+    case 'rear-delt-flies':
+      return {
+        title: 'Bent-Over Rear-Delt Fly Form',
+        caption: 'Hinge 45° · soft elbows · sweep DBs wide out to rear shoulder height',
+      };
+
+    case 'leaning-lateral-raise':
+      return {
+        title: 'Leaning Single-Arm Lateral Raise Form',
+        caption: 'Brace doorframe · lean ~20° away · sweep DB out to shoulder line',
       };
 
     case 'bulgarian-split-squats':
@@ -74,21 +98,33 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
       };
 
     case 'table-inverted-rows':
-      if (level >= 3) {
+      if (level >= 5) {
         return {
-          title: 'Feet-Elevated Kitchen-Table Row Form',
-          caption: 'Overhand grip · feet on chair · pull sternum to table edge',
+          title: 'Table Rows (Feet Up + Backpack) Form',
+          caption: 'Feet on chair + loaded backpack · pull sternum cleanly to table edge',
+        };
+      }
+      if (level === 4) {
+        return {
+          title: 'Table Rows (Feet Up + 2s Hold) Form',
+          caption: 'Feet on chair · pull sternum to edge · pause 2s at top',
+        };
+      }
+      if (level === 3) {
+        return {
+          title: 'Table Rows (Feet on Chair) Form',
+          caption: 'Body horizontal under sturdy table · pull chest cleanly to edge',
         };
       }
       if (level === 2) {
         return {
-          title: 'Straight-Leg Kitchen-Table Row Form',
-          caption: 'Overhand grip · heels out straight · pull chest to table edge',
+          title: 'Table Rows (Legs Straight) Form',
+          caption: 'Heels out straight · squeeze glutes · pull chest to table edge',
         };
       }
       return {
-        title: 'Kitchen-Table Inverted Row Form',
-        caption: 'Overhand grip on sturdy table edge · knees bent · chest to edge',
+        title: 'Table Rows (Knees Bent) Form',
+        caption: 'Grip sturdy table edge · knees bent 90° · pull chest to edge',
       };
 
     case 'close-grip-push-ups':
@@ -415,8 +451,84 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
             strokeLinecap="round"
             markerEnd={`url(#arrow-a-${uid})`}
           />
-          <text x="195" y="96" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            TO HIP
+          <text x="195" y="94" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
+            ELBOW TO HIP
+          </text>
+          <text x="195" y="106" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
+            NOT TO CHEST
+          </text>
+        </g>
+      );
+    }
+
+    case 'overhead-triceps-ext': {
+      return (
+        <g>
+          {/* Seated/standing upright torso & head */}
+          <line x1="120" y1="88" x2="116" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="126" y1="88" x2="132" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="123" y1="88" x2="123" y2="48" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="127" cy="35" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
+
+          {/* Upper arm pointed vertically overhead (pinned) */}
+          <line x1="120" y1="50" x2="116" y2="20" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+
+          {/* Dashed behind-head stretch forearm + DB */}
+          <line x1="116" y1="20" x2="94" y2="44" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.5" />
+          <g opacity="0.45">
+            <Dumbbell x={90} y={48} rotate={45} />
+          </g>
+
+          {/* Locked out overhead extension */}
+          <line x1="116" y1="20" x2="116" y2="6" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+          <Dumbbell x={116} y={4} rotate={0} />
+
+          {/* Extension arc arrow */}
+          <path
+            d="M 80 44 A 38 38 0 0 1 102 10"
+            fill="none"
+            stroke="var(--session-a)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            markerEnd={`url(#arrow-a-${uid})`}
+          />
+          <text x="150" y="24" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
+            ELBOWS UP
+          </text>
+          <text x="150" y="36" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
+            FULL STRETCH
+          </text>
+        </g>
+      );
+    }
+
+    case 'leaning-lateral-raise': {
+      return (
+        <g>
+          {/* Doorframe/post anchor on left */}
+          <line x1="72" y1="22" x2="72" y2="130" stroke="var(--text-muted)" strokeWidth="3" />
+          {/* Leaning body angled away */}
+          <line x1="88" y1="130" x2="124" y2="82" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="124" y1="82" x2="146" y2="44" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="152" cy="30" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
+          {/* Anchoring arm holding post */}
+          <line x1="142" y1="48" x2="72" y2="56" stroke="var(--text)" strokeWidth="3.2" strokeLinecap="round" opacity="0.7" />
+          {/* Dashed bottom arm */}
+          <line x1="148" y1="48" x2="150" y2="88" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
+          {/* Raised sweeping arm */}
+          <line x1="148" y1="48" x2="196" y2="38" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+          <Dumbbell x={202} y={37} rotate={75} />
+
+          <path
+            d="M 164 88 A 48 48 0 0 0 198 48"
+            fill="none"
+            stroke="var(--session-a)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            markerEnd={`url(#arrow-a-${uid})`}
+          />
+          <text x="206" y="76" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
+            LEAN &amp; SWEEP
           </text>
         </g>
       );
@@ -602,6 +714,8 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
     case 'table-inverted-rows': {
       const elevated = level >= 3;
       const straight = level >= 2;
+      const paused = level === 4;
+      const weighted = level >= 5;
       return (
         <g>
           {/* Kitchen table on right */}
@@ -639,9 +753,12 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
               <line x1="116" y1="94" x2="156" y2="76" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
             </>
           )}
+          {weighted && (
+            <rect x="110" y="64" width="30" height="11" rx="3.5" fill="var(--amber)" opacity="0.88" />
+          )}
           {/* Head */}
           <circle cx="172" cy="70" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Arm pulling up to table edge (overhand pronated grip) */}
+          {/* Arm pulling up to table edge */}
           <polyline points="150,76 144,68 140,54" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
 
           {/* Pull arrow */}
@@ -654,10 +771,78 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
             markerEnd={`url(#arrow-b-${uid})`}
           />
           <text x="178" y="42" fontSize="9" fill="var(--text-muted)" textAnchor="middle" fontWeight="600">
-            OVERHAND GRIP
+            {weighted ? 'BACKPACK + WEIGHT' : 'STURDY TABLE EDGE'}
           </text>
-          <text x="200" y="102" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
-            CHEST UP
+          <text x="200" y="102" fontSize="9.5" fill={paused ? 'var(--amber)' : 'var(--session-b)'} fontWeight="700">
+            {paused ? '2s HOLD' : 'CHEST UP'}
+          </text>
+        </g>
+      );
+    }
+
+    case 'close-grip-floor-press': {
+      return (
+        <g>
+          {/* Supine back flat on floor, knees bent */}
+          <line x1="74" y1="125" x2="146" y2="125" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
+          <polyline points="146,125 186,92 214,128" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="62" cy="119" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
+
+          {/* Dashed elbow resting softly on floor */}
+          <polyline points="94,124 94,104" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="3 3" opacity="0.45" />
+          {/* Pressed close-grip vertical arm */}
+          <line x1="94" y1="124" x2="94" y2="66" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+          <Dumbbell x={94} y={62} rotate={90} />
+
+          {/* Press arrows */}
+          <path
+            d="M 118 106 L 118 64"
+            fill="none"
+            stroke="var(--session-b)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            markerStart={`url(#arrow-b-${uid})`}
+            markerEnd={`url(#arrow-b-${uid})`}
+          />
+          <text x="130" y="76" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
+            DBS TOUCHING
+          </text>
+          <text x="130" y="88" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
+            ELBOWS TO FLOOR
+          </text>
+        </g>
+      );
+    }
+
+    case 'rear-delt-flies': {
+      return (
+        <g>
+          {/* Bent-over 45 deg hinge */}
+          <line x1="118" y1="128" x2="112" y2="86" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
+          <line x1="112" y1="86" x2="168" y2="56" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
+          <circle cx="182" cy="50" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
+
+          {/* Dashed hanging start */}
+          <line x1="164" y1="58" x2="164" y2="102" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
+          <g opacity="0.45">
+            <Dumbbell x={164} y={107} rotate={0} />
+          </g>
+
+          {/* Swept wide rear-delt top position */}
+          <line x1="164" y1="58" x2="212" y2="64" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+          <Dumbbell x={218} y={65} rotate={90} />
+
+          {/* Wide sweep arc */}
+          <path
+            d="M 182 106 A 46 46 0 0 0 212 76"
+            fill="none"
+            stroke="var(--session-b)"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            markerEnd={`url(#arrow-b-${uid})`}
+          />
+          <text x="206" y="42" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
+            SWEEP WIDE
           </text>
         </g>
       );
