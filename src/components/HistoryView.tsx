@@ -32,6 +32,7 @@ interface HistoryViewProps {
   healthConfigured?: boolean;
   onOpenHealthSync: () => void;
   onSetExerciseLevel?: (exerciseId: string, level: number) => void;
+  onSetExerciseWeight?: (exerciseId: string, weightKg: number) => void;
   onPushSessionToHealth?: (
     date: string,
     sessionName: string,
@@ -53,6 +54,7 @@ export function HistoryView({
   healthConfigured = false,
   onOpenHealthSync,
   onSetExerciseLevel,
+  onSetExerciseWeight,
   onPushSessionToHealth,
   onUpdateEntry,
   onDeleteEntry,
@@ -70,9 +72,15 @@ export function HistoryView({
   const progressions = useMemo(
     () =>
       ALL_UNIQUE_EXERCISES.map((ex) =>
-        computeProgressionForExercise(ex, entries, settings.mainSetCount, settings.exerciseLevels),
+        computeProgressionForExercise(
+          ex,
+          entries,
+          settings.mainSetCount,
+          settings.exerciseLevels,
+          settings.exerciseWeights,
+        ),
       ),
-    [entries, settings.mainSetCount, settings.exerciseLevels],
+    [entries, settings.mainSetCount, settings.exerciseLevels, settings.exerciseWeights],
   );
   const readyOrClose = useMemo(
     () => progressions.filter((p) => p.state === 'level_up' || p.state === 'close'),
@@ -272,6 +280,12 @@ export function HistoryView({
                   item.currentLevel < item.maxLevel &&
                   onSetExerciseLevel,
               );
+              const canDialWeight = Boolean(
+                item.state === 'level_up' &&
+                  !item.isBodyweight &&
+                  item.recommendedWeightKg &&
+                  onSetExerciseWeight,
+              );
               return (
                 <div key={item.exerciseId} className="clean-list-row is-static">
                   <div className="clean-list-left" style={{ flex: 1 }}>
@@ -294,6 +308,17 @@ export function HistoryView({
                             }
                           >
                             Level Up
+                          </button>
+                        )}
+                        {canDialWeight && item.recommendedWeightKg && (
+                          <button
+                            type="button"
+                            className="chip-btn is-active"
+                            onClick={() =>
+                              onSetExerciseWeight!(item.exerciseId, item.recommendedWeightKg!)
+                            }
+                          >
+                            Dial {formatWeight(item.recommendedWeightKg)} kg
                           </button>
                         )}
                       </div>

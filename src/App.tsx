@@ -25,6 +25,8 @@ import {
   writeWorkoutToGoogleHealth,
 } from './utils/healthSync';
 import {
+  checkLiveSetCeilingReached,
+  clampNuobellWeight,
   computeNextSessionSetTargets,
   getEffectiveTargetSets,
   getExerciseDefinition,
@@ -53,10 +55,15 @@ export function App() {
     const loaded = loadJSON<WorkoutLogEntry[]>(STORAGE_ENTRIES_KEY, INITIAL_LOG_ENTRIES);
     return loaded.filter((e) => !e.id.startsWith('seed-'));
   });
-  const [settings, setSettings] = useState<AppSettings>(() => ({
-    ...DEFAULT_SETTINGS,
-    ...loadJSON<Partial<AppSettings>>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS),
-  }));
+  const [settings, setSettings] = useState<AppSettings>(() => {
+    const loaded = loadJSON<Partial<AppSettings>>(STORAGE_SETTINGS_KEY, DEFAULT_SETTINGS);
+    return {
+      ...DEFAULT_SETTINGS,
+      ...loaded,
+      exerciseLevels: loaded.exerciseLevels ?? {},
+      exerciseWeights: loaded.exerciseWeights ?? {},
+    };
+  });
   const [activeDraft, setActiveDraft] = useState<ActiveWorkoutDraft | null>(() =>
     loadJSON<ActiveWorkoutDraft | null>(STORAGE_DRAFT_KEY, null),
   );
@@ -296,6 +303,36 @@ export function App() {
     [showToast],
   );
 
+  const handleSetExerciseWeight = useCallback(
+    (exerciseId: string, nextKg: number, options?: { syncActiveDraft?: boolean }) => {
+      const clamped = clampNuobellWeight(nextKg);
+      setSettings((prev) => ({
+        ...prev,
+        exerciseWeights: {
+          ...prev.exerciseWeights,
+          [exerciseId]: clamped,
+        },
+      }));
+      if (options?.syncActiveDraft !== false) {
+        setActiveDraft((prev) => {
+          if (!prev || !prev.exercises[exerciseId]) return prev;
+          return {
+            ...prev,
+            exercises: {
+              ...prev.exercises,
+              [exerciseId]: {
+                ...prev.exercises[exerciseId],
+                weightKg: clamped,
+              },
+            },
+          };
+        });
+      }
+      showToast(`Dial set to ${clamped} kg`);
+    },
+    [showToast],
+  );
+
   const handleStartWorkout = (
     sessionId: SessionId,
     expressMode: boolean,
@@ -312,6 +349,7 @@ export function App() {
         entries,
         settings.mainSetCount,
         settings.exerciseLevels,
+        settings.exerciseWeights,
       );
       const plannedMatch = resumePlannedDate
         ? entries.find(
@@ -358,6 +396,22 @@ export function App() {
           )
         : prev;
       return [...filtered, ...savedEntries];
+    });
+    setSettings((prev) => {
+      const nextWeights = { ...prev.exerciseWeights };
+      for (const entry of savedEntries) {
+        if (entry.weightKg <= 0) continue;
+        const def = getExerciseDefinition(entry.exerciseId);
+        const hitCeiling = def ? checkLiveSetCeilingReached(def, entry.sets, entry.targetSets) : false;
+        if (hitCeiling && (prev.exerciseWeights[entry.exerciseId] ?? 0) > entry.weightKg) {
+          continue;
+        }
+        nextWeights[entry.exerciseId] = clampNuobellWeight(entry.weightKg);
+      }
+      return {
+        ...prev,
+        exerciseWeights: nextWeights,
+      };
     });
     setActiveDraft(null);
     setRestTimer((prev) => ({ ...prev, active: false, isRunning: false }));
@@ -444,6 +498,7 @@ export function App() {
             onSyncWorkoutToHealth={handleWriteWorkoutToHealth}
             onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
             onSetExerciseLevel={handleSetExerciseLevel}
+            onSetExerciseWeight={handleSetExerciseWeight}
             onStartWorkout={handleStartWorkout}
             onUpdateDraft={(updater) =>
               setActiveDraft((prev) => (prev ? updater(prev) : prev))
@@ -476,6 +531,7 @@ export function App() {
             healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
             onSetExerciseLevel={handleSetExerciseLevel}
+            onSetExerciseWeight={handleSetExerciseWeight}
             onPushSessionToHealth={async (date, sessionName, items) => {
               const startMs = Date.parse(`${date}T12:00:00`);
               const safeStart = Number.isFinite(startMs) ? startMs : Date.now() - 30 * 60_000;
@@ -501,9 +557,11 @@ export function App() {
 
         {tab === 'plan' && (
           <PlanView
+            entries={entries}
             settings={settings}
             healthConnected={tokenValid}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onSetExerciseWeight={handleSetExerciseWeight}
             onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
           />
         )}

@@ -842,6 +842,42 @@ textarea {
   place-items: center;
 }
 
+.stepper-btn:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.weight-stepper.is-compact .stepper-btn {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.weight-stepper.is-compact .weight-value {
+  min-width: 48px;
+  font-size: 13px;
+}
+
+.dial-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.nuobell-dial-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
 .weight-value {
   min-width: 56px;
   text-align: center;
@@ -1439,7 +1475,7 @@ dialog.app-dialog::backdrop {
 .illustration-frame {
   border: 1px solid var(--border);
   border-radius: 10px;
-  background: var(--surface-2);
+  background: var(--surface-elevated);
   padding: 10px 12px 8px;
   margin-bottom: 12px;
 }

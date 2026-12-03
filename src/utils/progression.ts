@@ -1,5 +1,8 @@
 import {
   ALL_UNIQUE_EXERCISES,
+  NUOBELL_MAX_KG,
+  NUOBELL_MIN_KG,
+  NUOBELL_STEP_KG,
   SESSIONS,
 } from '../data/sheetData';
 import {
@@ -86,6 +89,36 @@ export function getExerciseDefinition(exerciseId: string, sessionId?: SessionId)
 
 export function getEffectiveTargetSets(def: ExerciseDefinition, mainSetCount: 2 | 3): number {
   return def.grouping === 'Finisher' ? def.targetSets : mainSetCount;
+}
+
+export function clampNuobellWeight(kg: number): number {
+  const safe = Number.isFinite(kg) ? kg : NUOBELL_MIN_KG;
+  const snapped = Math.round(safe / NUOBELL_STEP_KG) * NUOBELL_STEP_KG;
+  return Math.max(NUOBELL_MIN_KG, Math.min(NUOBELL_MAX_KG, snapped));
+}
+
+export function formatDumbbellSetup(def: ExerciseDefinition): string {
+  if (def.isBodyweight) return 'BW';
+  if (def.dumbbellCount === 1) return '1 DB';
+  if (def.dumbbellCount === 2) return '2 DBs';
+  return 'DB';
+}
+
+export function getWorkingWeightKg(
+  def: ExerciseDefinition,
+  exerciseWeights: Record<string, number> = {},
+  entries: WorkoutLogEntry[] = [],
+): number {
+  if (def.isBodyweight) return 0;
+  const saved = exerciseWeights[def.id];
+  if (typeof saved === 'number' && saved > 0) {
+    return clampNuobellWeight(saved);
+  }
+  const latest = getLatestCompletedEntryForExercise(entries, def.id);
+  if (latest && latest.weightKg > 0) {
+    return clampNuobellWeight(latest.weightKg);
+  }
+  return def.defaultWeightKg > 0 ? clampNuobellWeight(def.defaultWeightKg) : NUOBELL_MIN_KG;
 }
 
 export function isPlannedEntry(entry: WorkoutLogEntry): boolean {
@@ -207,6 +240,7 @@ export function computeProgressionForExercise(
   entries: WorkoutLogEntry[],
   mainSetCount: 2 | 3 = 3,
   exerciseLevels: Record<string, number> = {},
+  exerciseWeights: Record<string, number> = {},
 ): ProgressionStatus {
   const resolved = resolveExerciseAtLevel(def, exerciseLevels);
   const targetSets = getEffectiveTargetSets(resolved, mainSetCount);
@@ -217,6 +251,7 @@ export function computeProgressionForExercise(
     hasLadder ? resolved.currentLevel : undefined,
   );
   const unit = resolved.isTimed ? 'sec' : 'reps';
+  const workingWeightKg = getWorkingWeightKg(resolved, exerciseWeights, entries);
 
   if (!latest) {
     return {
@@ -226,7 +261,7 @@ export function computeProgressionForExercise(
       state: 'new',
       lastDate: null,
       lastWeightKg: null,
-      recommendedWeightKg: resolved.isBodyweight ? 0 : null,
+      recommendedWeightKg: resolved.isBodyweight ? 0 : workingWeightKg,
       lastSets: [],
       targetSets,
       minReps: resolved.minReps,
@@ -235,8 +270,14 @@ export function computeProgressionForExercise(
       isBodyweight: resolved.isBodyweight,
       currentLevel: hasLadder ? resolved.currentLevel : undefined,
       maxLevel: hasLadder ? resolved.maxLevel : undefined,
-      headline: hasLadder ? `Lvl ${resolved.currentLevel} baseline` : 'Baseline session',
-      detail: `Target ${targetSets} × ${resolved.repRangeLabel}`,
+      headline: hasLadder
+        ? `Lvl ${resolved.currentLevel} baseline`
+        : resolved.isBodyweight
+        ? 'Baseline session'
+        : `Dial ${formatWeight(workingWeightKg)} kg`,
+      detail: resolved.isBodyweight
+        ? `Target ${targetSets} × ${resolved.repRangeLabel}`
+        : `${formatDumbbellSetup(resolved)} · Target ${targetSets} × ${resolved.repRangeLabel}`,
       progressRatio: 0,
     };
   }
@@ -364,6 +405,31 @@ export function computeProgressionForExercise(
 
   // Weighted exercises (Nuobell 232 +2 kg progression)
   if (resolved.maxReps !== null) {
+    if (workingWeightKg !== latest.weightKg) {
+      const resetReps = resolved.minReps ?? 8;
+      return {
+        exerciseId: resolved.id,
+        exerciseName: resolved.name,
+        session: resolved.session,
+        state: 'building',
+        lastDate: latest.date,
+        lastWeightKg: latest.weightKg,
+        recommendedWeightKg: workingWeightKg,
+        lastSets: activeSets,
+        targetSets,
+        minReps: resolved.minReps,
+        maxReps: resolved.maxReps,
+        isTimed: resolved.isTimed,
+        isBodyweight: false,
+        headline:
+          workingWeightKg > latest.weightKg
+            ? `Dial ${formatWeight(workingWeightKg)} kg (new)`
+            : `Dial ${formatWeight(workingWeightKg)} kg`,
+        detail: `Reset to ${targetSets} × ${resetReps} ${unit} @ ${formatWeight(workingWeightKg)} kg`,
+        progressRatio: 0,
+      };
+    }
+
     const allHitCeiling =
       activeSets.length >= targetSets && activeSets.every((r) => r >= resolved.maxReps!);
     const totalTargetCeiling = targetSets * resolved.maxReps;
@@ -372,7 +438,28 @@ export function computeProgressionForExercise(
     const ratio = Math.min(1, clampedSum / totalTargetCeiling);
 
     if (allHitCeiling) {
-      const nextWeight = latest.weightKg + 2;
+      if (workingWeightKg >= NUOBELL_MAX_KG) {
+        return {
+          exerciseId: resolved.id,
+          exerciseName: resolved.name,
+          session: resolved.session,
+          state: 'building',
+          lastDate: latest.date,
+          lastWeightKg: latest.weightKg,
+          recommendedWeightKg: NUOBELL_MAX_KG,
+          lastSets: activeSets,
+          targetSets,
+          minReps: resolved.minReps,
+          maxReps: resolved.maxReps,
+          isTimed: resolved.isTimed,
+          isBodyweight: false,
+          headline: `Max ${NUOBELL_MAX_KG} kg hit (${setsString})`,
+          detail: 'Nuobell 232 ceiling reached — add pauses or slower tempo',
+          progressRatio: 1,
+        };
+      }
+
+      const nextWeight = clampNuobellWeight(workingWeightKg + NUOBELL_STEP_KG);
       const resetNote = resolved.minReps
         ? `reset to ${targetSets}×${resolved.minReps} ${unit}`
         : `build back up`;
@@ -391,13 +478,17 @@ export function computeProgressionForExercise(
         isTimed: resolved.isTimed,
         isBodyweight: false,
         headline: `Ready for ${nextWeight} kg (+2 kg)`,
-        detail: `Hit ${setsString} @ ${latest.weightKg} kg — advance to ${nextWeight} kg & ${resetNote}`,
+        detail: `Hit ${setsString} @ ${workingWeightKg} kg — dial ${nextWeight} kg & ${resetNote}`,
         progressRatio: 1,
       };
     }
 
-    if (missingToCeiling <= 2 && activeSets.length >= targetSets) {
-      const nextWeight = latest.weightKg + 2;
+    if (
+      missingToCeiling <= 2 &&
+      activeSets.length >= targetSets &&
+      workingWeightKg < NUOBELL_MAX_KG
+    ) {
+      const nextWeight = clampNuobellWeight(workingWeightKg + NUOBELL_STEP_KG);
       return {
         exerciseId: resolved.id,
         exerciseName: resolved.name,
@@ -405,7 +496,7 @@ export function computeProgressionForExercise(
         state: 'close',
         lastDate: latest.date,
         lastWeightKg: latest.weightKg,
-        recommendedWeightKg: latest.weightKg,
+        recommendedWeightKg: workingWeightKg,
         lastSets: activeSets,
         targetSets,
         minReps: resolved.minReps,
@@ -413,7 +504,7 @@ export function computeProgressionForExercise(
         isTimed: resolved.isTimed,
         isBodyweight: false,
         headline: `${missingToCeiling} ${unit === 'sec' ? 'sec' : missingToCeiling === 1 ? 'rep' : 'reps'} from ${nextWeight} kg`,
-        detail: `Last ${setsString} @ ${latest.weightKg} kg — hit ${targetSets}×${resolved.maxReps} to unlock ${nextWeight} kg`,
+        detail: `Last ${setsString} @ ${workingWeightKg} kg — hit ${targetSets}×${resolved.maxReps} to unlock ${nextWeight} kg`,
         progressRatio: ratio,
       };
     }
@@ -425,15 +516,15 @@ export function computeProgressionForExercise(
       state: 'building',
       lastDate: latest.date,
       lastWeightKg: latest.weightKg,
-      recommendedWeightKg: latest.weightKg,
+      recommendedWeightKg: workingWeightKg,
       lastSets: activeSets,
       targetSets,
       minReps: resolved.minReps,
       maxReps: resolved.maxReps,
       isTimed: resolved.isTimed,
       isBodyweight: false,
-      headline: `Hold ${latest.weightKg} kg (${setsString})`,
-      detail: `Build toward ${targetSets}×${resolved.maxReps} ${unit} @ ${latest.weightKg} kg`,
+      headline: `Hold ${workingWeightKg} kg (${setsString})`,
+      detail: `Build toward ${targetSets}×${resolved.maxReps} ${unit} @ ${workingWeightKg} kg`,
       progressRatio: ratio,
     };
   }
@@ -445,14 +536,14 @@ export function computeProgressionForExercise(
     state: 'building',
     lastDate: latest.date,
     lastWeightKg: latest.weightKg,
-    recommendedWeightKg: latest.weightKg,
+    recommendedWeightKg: workingWeightKg,
     lastSets: activeSets,
     targetSets,
     minReps: resolved.minReps,
     maxReps: resolved.maxReps,
     isTimed: resolved.isTimed,
     isBodyweight: resolved.isBodyweight,
-    headline: `Last: ${setsString} @ ${latest.weightKg} kg`,
+    headline: `Last: ${setsString} @ ${workingWeightKg} kg`,
     detail: `Keep building clean volume`,
     progressRatio: 0.5,
   };
@@ -463,6 +554,7 @@ export function computeNextSessionSetTargets(
   entries: WorkoutLogEntry[],
   mainSetCount: 2 | 3,
   exerciseLevels: Record<string, number> = {},
+  exerciseWeights: Record<string, number> = {},
 ): {
   weightKg: number;
   targetReps: [number | null, number | null, number | null];
@@ -470,19 +562,40 @@ export function computeNextSessionSetTargets(
 } {
   const resolved = resolveExerciseAtLevel(def, exerciseLevels);
   const targetSets = getEffectiveTargetSets(resolved, mainSetCount);
-  const status = computeProgressionForExercise(def, entries, mainSetCount, exerciseLevels);
+  const status = computeProgressionForExercise(
+    def,
+    entries,
+    mainSetCount,
+    exerciseLevels,
+    exerciseWeights,
+  );
+  const workingWeightKg = getWorkingWeightKg(resolved, exerciseWeights, entries);
   const floorReps = resolved.minReps ?? 8;
 
   if (status.state === 'new' || status.lastSets.length === 0) {
     return {
-      weightKg: resolved.isBodyweight ? 0 : status.lastWeightKg ?? 0,
+      weightKg: resolved.isBodyweight ? 0 : workingWeightKg,
       targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
       isLevelUp: false,
     };
   }
 
+  if (
+    !resolved.isBodyweight &&
+    status.lastWeightKg !== null &&
+    workingWeightKg !== status.lastWeightKg
+  ) {
+    return {
+      weightKg: workingWeightKg,
+      targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
+      isLevelUp: workingWeightKg > status.lastWeightKg,
+    };
+  }
+
   if (status.state === 'level_up') {
-    const nextKg = resolved.isBodyweight ? 0 : (status.lastWeightKg ?? 0) + 2;
+    const nextKg = resolved.isBodyweight
+      ? 0
+      : clampNuobellWeight((status.lastWeightKg ?? workingWeightKg) + NUOBELL_STEP_KG);
     return {
       weightKg: nextKg,
       targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
@@ -500,7 +613,7 @@ export function computeNextSessionSetTargets(
   );
 
   return {
-    weightKg: resolved.isBodyweight ? 0 : status.lastWeightKg ?? 0,
+    weightKg: resolved.isBodyweight ? 0 : workingWeightKg,
     targetReps: [
       nudged[0] ?? floorReps,
       nudged[1] ?? floorReps,

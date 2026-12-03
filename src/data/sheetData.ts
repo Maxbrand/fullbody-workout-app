@@ -13,6 +13,10 @@ export const SPREADSHEET_TITLE = 'Full-Body A/B Workout Plan & Tracker';
 export const SPREADSHEET_SUBTITLE =
   'Nuobell 232 (2–32 kg) & home-setup A/B superset routine tailored for biceps, capped shoulders, six-pack abs, and lower-body maintenance.';
 
+export const NUOBELL_MIN_KG = 2;
+export const NUOBELL_MAX_KG = 32;
+export const NUOBELL_STEP_KG = 2;
+
 export const PROGRAM_PILLARS: ProgramPillar[] = [
   {
     label: 'STRUCTURE & SPLIT',
@@ -51,6 +55,7 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: true,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 0,
     restSeconds: 50,
     restLabel: '45–60 sec (after rows)',
     cue: 'Place feet on a sturdy chair or couch edge to angle load onto upper chest & front delts. Rigid plank core, elbows at ~45°, stop 1–2 reps shy of failure.',
@@ -111,6 +116,8 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 16,
+    dumbbellCount: 1,
     restSeconds: 50,
     restLabel: '45–60 sec (after push-ups)',
     cue: 'Brace free hand on a sturdy chair, couch edge, or countertop. Keep flat back, drive elbow toward hip pocket, and pause for 1s squeeze at top.',
@@ -129,6 +136,8 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 14,
+    dumbbellCount: 2,
     restSeconds: 50,
     restLabel: '45–60 sec (after curls)',
     cue: 'Hold Nuobells at sides. Front foot flat, rear laces down on chair/couch. Drive through front midfoot to maintain lower-body strength.',
@@ -147,6 +156,8 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 10,
+    dumbbellCount: 2,
     restSeconds: 50,
     restLabel: '45–60 sec (after squats)',
     cue: 'Palms forward (supinated), elbows pinned slightly in front of ribs. Full stretch at bottom, hard 1s squeeze at top without swinging torso.',
@@ -165,6 +176,8 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 6,
+    dumbbellCount: 2,
     restSeconds: 45,
     restLabel: '45 sec (paired with crunches)',
     cue: 'Controlled tempo, slight forward torso lean. Raise Nuobells in the scapular plane (~30° forward) up to shoulder height; avoid shrugging traps.',
@@ -183,6 +196,8 @@ export const SESSION_A_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 10,
+    dumbbellCount: 1,
     restSeconds: 45,
     restLabel: '45 sec (paired with raises)',
     cue: 'Lie on floor with knees bent, hold one Nuobell across upper chest. Curl ribs down toward pelvis (spinal flexion), hold 1s peak contraction, lower slowly.',
@@ -204,6 +219,7 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: true,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 0,
     restSeconds: 50,
     restLabel: '45–60 sec (after OHP)',
     cue: 'Lie under a sturdy kitchen table with overhand grip shoulder-width apart. Keep torso rigid, pull chest cleanly to table edge, lower with control.',
@@ -264,6 +280,8 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 12,
+    dumbbellCount: 1,
     restSeconds: 50,
     restLabel: '45–60 sec (after table rows)',
     cue: 'One knee down on mat. Squeeze down-side glute and brace abs tightly to prevent lumbar arching. Press Nuobell vertically to full lockout.',
@@ -282,6 +300,8 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 16,
+    dumbbellCount: 2,
     restSeconds: 50,
     restLabel: '45–60 sec (after hammer curls)',
     cue: 'Hip-hinge focus. Push hips straight back, soft knee bend, neutral spine. Lower Nuobells along shins until hamstrings are taut, then drive hips forward.',
@@ -300,6 +320,8 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 10,
+    dumbbellCount: 2,
     restSeconds: 50,
     restLabel: '45–60 sec (after RDLs)',
     cue: 'Neutral palms-facing grip to thicken outer arm & forearms. Elbows pinned to sides, full extension at bottom, controlled 2s lower.',
@@ -318,6 +340,8 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: false,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 6,
+    dumbbellCount: 2,
     restSeconds: 45,
     restLabel: '45 sec (paired with reverse crunches)',
     cue: 'Controlled tempo, slight forward torso lean. Raise Nuobells in the scapular plane (~30° forward) up to shoulder height; avoid shrugging traps.',
@@ -336,6 +360,7 @@ export const SESSION_B_EXERCISES: ExerciseDefinition[] = [
     isBodyweight: true,
     isMaxReps: false,
     isTimed: false,
+    defaultWeightKg: 0,
     restSeconds: 45,
     restLabel: '45 sec (paired with lateral raises)',
     cue: 'Lie on your back holding a sturdy table leg behind your head. Curl pelvis and lower back up off the floor toward your chest—avoid swinging momentum.',
@@ -446,4 +471,5 @@ export const DEFAULT_SETTINGS: AppSettings = {
   scheduleMode: '2x',
   mainSetCount: 3,
   exerciseLevels: {},
+  exerciseWeights: {},
 };

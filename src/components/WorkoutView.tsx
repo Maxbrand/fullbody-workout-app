@@ -12,7 +12,12 @@ import {
   Play,
   Trash2,
 } from 'lucide-react';
-import { SESSIONS } from '../data/sheetData';
+import {
+  NUOBELL_MAX_KG,
+  NUOBELL_MIN_KG,
+  NUOBELL_STEP_KG,
+  SESSIONS,
+} from '../data/sheetData';
 import {
   ActiveExerciseDraft,
   ActiveWorkoutDraft,
@@ -27,11 +32,14 @@ import {
 import { formatDurationMinutes, getRecentRunHint } from '../utils/healthSync';
 import {
   checkLiveSetCeilingReached,
+  clampNuobellWeight,
   computeProgressionForExercise,
+  formatDumbbellSetup,
   formatWeight,
   getEffectiveTargetSets,
   getPlannedEntriesForDate,
   getRecommendedNextSession,
+  getWorkingWeightKg,
   isPlannedEntry,
   resolveExerciseAtLevel,
 } from '../utils/progression';
@@ -57,6 +65,11 @@ interface WorkoutViewProps {
   }) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onSetExerciseLevel: (exerciseId: string, level: number) => void;
+  onSetExerciseWeight: (
+    exerciseId: string,
+    weightKg: number,
+    options?: { syncActiveDraft?: boolean },
+  ) => void;
   onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
   onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
   onDiscardDraft: () => void;
@@ -85,6 +98,7 @@ export function WorkoutView({
   onSyncWorkoutToHealth,
   onUpdateSettings,
   onSetExerciseLevel,
+  onSetExerciseWeight,
   onStartWorkout,
   onUpdateDraft,
   onDiscardDraft,
@@ -113,10 +127,11 @@ export function WorkoutView({
         entries,
         settings.mainSetCount,
         settings.exerciseLevels,
+        settings.exerciseWeights,
       );
     }
     return map;
-  }, [entries, settings.mainSetCount, settings.exerciseLevels]);
+  }, [entries, settings.mainSetCount, settings.exerciseLevels, settings.exerciseWeights]);
 
   useEffect(() => {
     if (activeDraft) {
@@ -205,7 +220,9 @@ export function WorkoutView({
             {visibleExercises.map((ex) => {
               const resolved = resolveExerciseAtLevel(ex, settings.exerciseLevels);
               const status = progressionMap[resolved.id];
-              const suggestedKg = status?.recommendedWeightKg;
+              const dialKg =
+                status?.recommendedWeightKg ??
+                getWorkingWeightKg(resolved, settings.exerciseWeights, entries);
               const effectiveSets = getEffectiveTargetSets(resolved, settings.mainSetCount);
               const hasLadder = Boolean(resolved.progressionLadder?.length);
               return (
@@ -219,17 +236,16 @@ export function WorkoutView({
                     <span className="clean-list-title">{resolved.name}</span>
                     <span className="clean-list-sub">
                       {resolved.grouping}
+                      {!resolved.isBodyweight ? ` · ${formatDumbbellSetup(resolved)}` : ''}
                       {hasLadder ? ` · Lvl ${resolved.currentLevel}/${resolved.maxLevel}` : ''}
                     </span>
                   </div>
                   <div className="clean-list-right">
                     <span className="clean-list-meta tabular-nums">
                       {effectiveSets} × {resolved.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
-                      {resolved.isBodyweight
-                        ? ' · BW'
-                        : suggestedKg !== null
-                        ? ` · ${formatWeight(suggestedKg)} kg`
-                        : ''}
+                    </span>
+                    <span className="dial-pill tabular-nums">
+                      {resolved.isBodyweight ? 'BW' : `${formatWeight(dialKg)} kg`}
                     </span>
                     {status?.state === 'level_up' && (
                       <span className="badge badge-a">
@@ -303,9 +319,11 @@ export function WorkoutView({
         <ExerciseInfoDialog
           exercise={infoExercise}
           exerciseLevels={settings.exerciseLevels}
+          exerciseWeights={settings.exerciseWeights}
           progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
           entries={entries}
           onSetExerciseLevel={onSetExerciseLevel}
+          onSetExerciseWeight={onSetExerciseWeight}
           onClose={() => setInfoExercise(null)}
         />
       </div>
@@ -572,6 +590,7 @@ export function WorkoutView({
                 </div>
                 <p className="exercise-sub">
                   {exDef.repRangeLabel}
+                  {!exDef.isBodyweight ? ` · ${formatDumbbellSetup(exDef)}` : ''}
                   {exDef.progressionLadder ? ` · Lvl ${exDef.currentLevel}/${exDef.maxLevel}` : ''}
                   {status?.lastSets.length
                     ? ` · Last ${status.lastSets.join('/')}${
@@ -581,22 +600,53 @@ export function WorkoutView({
                 </p>
                 {hitCeilingLive && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
-                    <span className="badge badge-a">
-                      <Award size={11} />{' '}
-                      {hasNextLevel
-                        ? `Ceiling hit — Ready for Lvl ${exDef.currentLevel + 1}!`
-                        : exDef.isBodyweight
-                        ? 'Ceiling hit!'
-                        : `Ceiling hit — +${formatWeight(draftEx.weightKg + 2)} kg next!`}
-                    </span>
-                    {hasNextLevel && (
-                      <button
-                        type="button"
-                        className="chip-btn is-active"
-                        onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
-                      >
-                        Level Up
-                      </button>
+                    {exDef.isBodyweight ? (
+                      <>
+                        <span className="badge badge-a">
+                          <Award size={11} />{' '}
+                          {hasNextLevel
+                            ? `Ceiling hit — Ready for Lvl ${exDef.currentLevel + 1}!`
+                            : 'Ceiling hit!'}
+                        </span>
+                        {hasNextLevel && (
+                          <button
+                            type="button"
+                            className="chip-btn is-active"
+                            onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                          >
+                            Level Up
+                          </button>
+                        )}
+                      </>
+                    ) : draftEx.weightKg >= NUOBELL_MAX_KG ? (
+                      <span className="badge badge-a">
+                        <Award size={11} /> Ceiling hit at {NUOBELL_MAX_KG} kg max!
+                      </span>
+                    ) : (
+                      (() => {
+                        const nextKg = clampNuobellWeight(draftEx.weightKg + NUOBELL_STEP_KG);
+                        const alreadyDialedNext =
+                          (settings.exerciseWeights[exDef.id] ?? 0) >= nextKg;
+                        return (
+                          <>
+                            <span className="badge badge-a">
+                              <Award size={11} /> Ceiling hit — Dial {formatWeight(nextKg)} kg next!
+                            </span>
+                            <button
+                              type="button"
+                              className={`chip-btn ${alreadyDialedNext ? '' : 'is-active'}`}
+                              disabled={alreadyDialedNext}
+                              onClick={() =>
+                                onSetExerciseWeight(exDef.id, nextKg, { syncActiveDraft: false })
+                              }
+                            >
+                              {alreadyDialedNext
+                                ? `Next: ${formatWeight(nextKg)} kg ✓`
+                                : `Dial ${formatWeight(nextKg)} kg Next`}
+                            </button>
+                          </>
+                        );
+                      })()
                     )}
                   </div>
                 )}
@@ -609,11 +659,12 @@ export function WorkoutView({
                   <button
                     type="button"
                     className="stepper-btn"
-                    aria-label="Decrease weight by 2 kg"
+                    aria-label={`Decrease weight by ${NUOBELL_STEP_KG} kg`}
+                    disabled={draftEx.weightKg <= NUOBELL_MIN_KG}
                     onClick={() =>
                       updateExerciseDraft(exDef.id, (cur) => ({
                         ...cur,
-                        weightKg: Math.max(0, cur.weightKg - 2),
+                        weightKg: clampNuobellWeight(cur.weightKg - NUOBELL_STEP_KG),
                       }))
                     }
                   >
@@ -625,11 +676,12 @@ export function WorkoutView({
                   <button
                     type="button"
                     className="stepper-btn"
-                    aria-label="Increase weight by 2 kg"
+                    aria-label={`Increase weight by ${NUOBELL_STEP_KG} kg`}
+                    disabled={draftEx.weightKg >= NUOBELL_MAX_KG}
                     onClick={() =>
                       updateExerciseDraft(exDef.id, (cur) => ({
                         ...cur,
-                        weightKg: cur.weightKg + 2,
+                        weightKg: clampNuobellWeight(cur.weightKg + NUOBELL_STEP_KG),
                       }))
                     }
                   >
@@ -957,9 +1009,11 @@ export function WorkoutView({
       <ExerciseInfoDialog
         exercise={infoExercise}
         exerciseLevels={settings.exerciseLevels}
+        exerciseWeights={settings.exerciseWeights}
         progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
         entries={entries}
         onSetExerciseLevel={onSetExerciseLevel}
+        onSetExerciseWeight={onSetExerciseWeight}
         onClose={() => setInfoExercise(null)}
       />
     </div>
@@ -969,16 +1023,24 @@ export function WorkoutView({
 function ExerciseInfoDialog({
   exercise,
   exerciseLevels,
+  exerciseWeights,
   progression,
   entries,
   onSetExerciseLevel,
+  onSetExerciseWeight,
   onClose,
 }: {
   exercise: ExerciseDefinition | null;
   exerciseLevels: Record<string, number>;
+  exerciseWeights: Record<string, number>;
   progression?: ProgressionStatus;
   entries: WorkoutLogEntry[];
   onSetExerciseLevel: (exerciseId: string, level: number) => void;
+  onSetExerciseWeight: (
+    exerciseId: string,
+    weightKg: number,
+    options?: { syncActiveDraft?: boolean },
+  ) => void;
   onClose: () => void;
 }) {
   const resolved = useMemo(
@@ -1024,6 +1086,72 @@ function ExerciseInfoDialog({
             >
               <strong>Progression:</strong> {progression.headline}
             </div>
+          )}
+
+          {!resolved.isBodyweight && (
+            (() => {
+              const currentWeight = getWorkingWeightKg(resolved, exerciseWeights, entries);
+              const canApplyNextKg = Boolean(
+                progression?.state === 'level_up' &&
+                  progression.recommendedWeightKg &&
+                  progression.recommendedWeightKg !== currentWeight,
+              );
+              return (
+                <div className="nuobell-dial-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <div>
+                      <div style={{ fontSize: 11.5, fontWeight: 700, color: 'var(--text-muted)', letterSpacing: '0.03em' }}>
+                        NUOBELL 232 DIAL
+                      </div>
+                      <div style={{ fontSize: 12.5, color: 'var(--text-muted)', marginTop: 2 }}>
+                        {resolved.dumbbellCount === 1 ? '1 dumbbell' : '2 dumbbells · each'}
+                      </div>
+                    </div>
+
+                    <div className="weight-stepper" aria-label={`Nuobell dial weight for ${resolved.name}`}>
+                      <button
+                        type="button"
+                        className="stepper-btn"
+                        aria-label={`Decrease Nuobell dial by ${NUOBELL_STEP_KG} kg`}
+                        disabled={currentWeight <= NUOBELL_MIN_KG}
+                        onClick={() =>
+                          onSetExerciseWeight(resolved.id, currentWeight - NUOBELL_STEP_KG)
+                        }
+                      >
+                        -
+                      </button>
+                      <span className="weight-value tabular-nums">
+                        {formatWeight(currentWeight)} kg
+                      </span>
+                      <button
+                        type="button"
+                        className="stepper-btn"
+                        aria-label={`Increase Nuobell dial by ${NUOBELL_STEP_KG} kg`}
+                        disabled={currentWeight >= NUOBELL_MAX_KG}
+                        onClick={() =>
+                          onSetExerciseWeight(resolved.id, currentWeight + NUOBELL_STEP_KG)
+                        }
+                      >
+                        +
+                      </button>
+                    </div>
+                  </div>
+
+                  {canApplyNextKg && progression?.recommendedWeightKg && (
+                    <button
+                      type="button"
+                      className="chip-btn is-active"
+                      style={{ marginTop: 10 }}
+                      onClick={() =>
+                        onSetExerciseWeight(resolved.id, progression.recommendedWeightKg!)
+                      }
+                    >
+                      Apply +2 kg → {formatWeight(progression.recommendedWeightKg)} kg
+                    </button>
+                  )}
+                </div>
+              );
+            })()
           )}
 
           {resolved.progressionLadder && (

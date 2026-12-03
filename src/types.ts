@@ -28,6 +28,8 @@ export interface ExerciseDefinition {
   isBodyweight: boolean;
   isMaxReps: boolean;
   isTimed: boolean;
+  defaultWeightKg: number;
+  dumbbellCount?: 1 | 2;
   restSeconds: number;
   restLabel: string;
   cue: string;
@@ -128,6 +130,7 @@ export interface AppSettings {
   scheduleMode: ScheduleMode;
   mainSetCount: 2 | 3;
   exerciseLevels: Record<string, number>;
+  exerciseWeights: Record<string, number>;
 }
 
 export interface WorkoutKPIs {

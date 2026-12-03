@@ -1,18 +1,30 @@
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import {
+  ALL_UNIQUE_EXERCISES,
+  NUOBELL_MAX_KG,
+  NUOBELL_MIN_KG,
+  NUOBELL_STEP_KG,
   PROGRAM_PROTOCOLS,
   SESSIONS,
   SPREADSHEET_TITLE,
   SPREADSHEET_URL,
 } from '../data/sheetData';
-import { AppSettings, ScheduleMode, ThemePreference } from '../types';
-import { getEffectiveTargetSets, resolveExerciseAtLevel } from '../utils/progression';
+import { AppSettings, ScheduleMode, ThemePreference, WorkoutLogEntry } from '../types';
+import {
+  formatDumbbellSetup,
+  formatWeight,
+  getEffectiveTargetSets,
+  getWorkingWeightKg,
+  resolveExerciseAtLevel,
+} from '../utils/progression';
 import { ExerciseIllustration } from './ExerciseIllustration';
 
 interface PlanViewProps {
+  entries: WorkoutLogEntry[];
   settings: AppSettings;
   healthConnected: boolean;
   onOpenHealthSync: () => void;
+  onSetExerciseWeight: (exerciseId: string, weightKg: number) => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
 
@@ -33,12 +45,15 @@ const SCHEDULE_3X = [
 ];
 
 export function PlanView({
+  entries,
   settings,
   healthConnected,
   onOpenHealthSync,
+  onSetExerciseWeight,
   onUpdateSettings,
 }: PlanViewProps) {
   const schedule = settings.scheduleMode === '2x' ? SCHEDULE_2X : SCHEDULE_3X;
+  const weightedExercises = ALL_UNIQUE_EXERCISES.filter((ex) => !ex.isBodyweight);
 
   return (
     <div className="stack-gap">
@@ -107,12 +122,14 @@ export function PlanView({
             <div className="clean-list" style={{ marginTop: 12 }}>
               {session.exercises.map((exRaw) => {
                 const ex = resolveExerciseAtLevel(exRaw, settings.exerciseLevels);
+                const dialKg = getWorkingWeightKg(ex, settings.exerciseWeights, entries);
                 return (
                   <div key={`${id}-${ex.id}`} className="clean-list-row is-static">
                     <div className="clean-list-left">
                       <span className="clean-list-title">{ex.name}</span>
                       <span className="clean-list-sub">
                         {ex.grouping}
+                        {!ex.isBodyweight ? ` · ${formatDumbbellSetup(ex)}` : ''}
                         {ex.progressionLadder ? ` · Lvl ${ex.currentLevel}/${ex.maxLevel}` : ''}
                       </span>
                       <details className="guide-ex-details">
@@ -133,6 +150,7 @@ export function PlanView({
                     <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
                       {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
                       {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
+                      {ex.isBodyweight ? ' · BW' : ` · ${formatWeight(dialKg)} kg`}
                     </span>
                   </div>
                 );
@@ -141,6 +159,52 @@ export function PlanView({
           </details>
         );
       })}
+
+      {/* Collapsible Nuobell 232 Dial Settings */}
+      <details className="card guide-accordion">
+        <summary className="guide-accordion-summary">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <strong style={{ fontSize: 15 }}>Nuobell 232 Dial Settings</strong>
+            <span className="badge badge-neutral">2–32 kg · ±2 kg</span>
+          </div>
+          <ChevronDown size={16} style={{ flexShrink: 0, color: 'var(--text-muted)' }} />
+        </summary>
+
+        <div className="clean-list" style={{ marginTop: 12 }}>
+          {weightedExercises.map((ex) => {
+            const dialKg = getWorkingWeightKg(ex, settings.exerciseWeights, entries);
+            return (
+              <div key={ex.id} className="clean-list-row is-static">
+                <div className="clean-list-left">
+                  <span className="clean-list-title">{ex.name}</span>
+                  <span className="clean-list-sub">{formatDumbbellSetup(ex)}</span>
+                </div>
+                <div className="weight-stepper is-compact" aria-label={`Nuobell weight for ${ex.name}`}>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label={`Decrease ${ex.name} weight by ${NUOBELL_STEP_KG} kg`}
+                    disabled={dialKg <= NUOBELL_MIN_KG}
+                    onClick={() => onSetExerciseWeight(ex.id, dialKg - NUOBELL_STEP_KG)}
+                  >
+                    -
+                  </button>
+                  <span className="weight-value tabular-nums">{formatWeight(dialKg)} kg</span>
+                  <button
+                    type="button"
+                    className="stepper-btn"
+                    aria-label={`Increase ${ex.name} weight by ${NUOBELL_STEP_KG} kg`}
+                    disabled={dialKg >= NUOBELL_MAX_KG}
+                    onClick={() => onSetExerciseWeight(ex.id, dialKg + NUOBELL_STEP_KG)}
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </details>
 
       {/* Collapsible 4 Program Rules */}
       <details className="card guide-accordion">
