@@ -17,11 +17,16 @@ export const firebaseConfig = {
   messagingSenderId: '736284577294',
 };
 
-// Use first-party authDomain on the web.app host so iOS Safari / standalone PWAs
+const FIRST_PARTY_HOSTS = new Set([
+  'maxload.web.app',
+  'ab-workout-coach-max.web.app',
+]);
+
+// Use first-party authDomain on our web.app hosts so iOS Safari / standalone PWAs
 // avoid third-party storage/ITP issues during redirect sign-in flows.
 const effectiveAuthDomain =
-  typeof window !== 'undefined' && window.location.hostname === 'ab-workout-coach-max.web.app'
-    ? 'ab-workout-coach-max.web.app'
+  typeof window !== 'undefined' && FIRST_PARTY_HOSTS.has(window.location.hostname)
+    ? window.location.hostname
     : firebaseConfig.authDomain;
 
 export const app = initializeApp({
