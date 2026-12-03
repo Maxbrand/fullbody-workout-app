@@ -37,6 +37,7 @@ import {
 } from '../utils/progression';
 import { entriesToTSV } from '../utils/sheetsSync';
 import { CarryTimer } from './CarryTimer';
+import { ExerciseIllustration } from './ExerciseIllustration';
 import { ModalDialog } from './ModalDialog';
 
 interface WorkoutViewProps {
@@ -761,6 +762,12 @@ export function WorkoutView({
                   }
                 />
 
+                <ExerciseIllustration
+                  exerciseId={exDef.id}
+                  level={exDef.currentLevel}
+                  compact
+                />
+
                 <p style={{ margin: 0 }}>{exDef.cue}</p>
               </div>
             </details>
@@ -1002,6 +1009,7 @@ function ExerciseInfoDialog({
     >
       {resolved && (
         <>
+          <ExerciseIllustration exerciseId={resolved.id} level={resolved.currentLevel} />
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{resolved.cue}</p>
 
           {progression && (

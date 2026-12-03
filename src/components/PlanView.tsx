@@ -7,6 +7,7 @@ import {
 } from '../data/sheetData';
 import { AppSettings, ScheduleMode, ThemePreference } from '../types';
 import { getEffectiveTargetSets, resolveExerciseAtLevel } from '../utils/progression';
+import { ExerciseIllustration } from './ExerciseIllustration';
 
 interface PlanViewProps {
   settings: AppSettings;
@@ -113,9 +114,21 @@ export function PlanView({
                       <span className="clean-list-sub">
                         {ex.grouping}
                         {ex.progressionLadder ? ` · Lvl ${ex.currentLevel}/${ex.maxLevel}` : ''}
-                        {' · '}
-                        {ex.cue}
                       </span>
+                      <details className="guide-ex-details">
+                        <summary>
+                          <ChevronDown size={13} />
+                          <span>Form diagram &amp; cue</span>
+                        </summary>
+                        <div style={{ paddingTop: 6 }}>
+                          <ExerciseIllustration
+                            exerciseId={ex.id}
+                            level={ex.currentLevel}
+                            compact
+                          />
+                          <p className="guide-ex-cue">{ex.cue}</p>
+                        </div>
+                      </details>
                     </div>
                     <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
                       {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
