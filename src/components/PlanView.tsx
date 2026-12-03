@@ -6,7 +6,7 @@ import {
   SPREADSHEET_URL,
 } from '../data/sheetData';
 import { AppSettings, ScheduleMode, ThemePreference } from '../types';
-import { getEffectiveTargetSets } from '../utils/progression';
+import { getEffectiveTargetSets, resolveExerciseAtLevel } from '../utils/progression';
 
 interface PlanViewProps {
   settings: AppSettings;
@@ -104,20 +104,26 @@ export function PlanView({
             </summary>
 
             <div className="clean-list" style={{ marginTop: 12 }}>
-              {session.exercises.map((ex) => (
-                <div key={`${id}-${ex.id}`} className="clean-list-row is-static">
-                  <div className="clean-list-left">
-                    <span className="clean-list-title">{ex.name}</span>
-                    <span className="clean-list-sub">
-                      {ex.grouping} · {ex.cue}
+              {session.exercises.map((exRaw) => {
+                const ex = resolveExerciseAtLevel(exRaw, settings.exerciseLevels);
+                return (
+                  <div key={`${id}-${ex.id}`} className="clean-list-row is-static">
+                    <div className="clean-list-left">
+                      <span className="clean-list-title">{ex.name}</span>
+                      <span className="clean-list-sub">
+                        {ex.grouping}
+                        {ex.progressionLadder ? ` · Lvl ${ex.currentLevel}/${ex.maxLevel}` : ''}
+                        {' · '}
+                        {ex.cue}
+                      </span>
+                    </div>
+                    <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
+                      {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
+                      {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                     </span>
                   </div>
-                  <span className="clean-list-meta tabular-nums" style={{ flexShrink: 0 }}>
-                    {getEffectiveTargetSets(ex, settings.mainSetCount)} ×{' '}
-                    {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </details>
         );

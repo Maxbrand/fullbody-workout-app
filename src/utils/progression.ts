@@ -12,15 +12,33 @@ import {
 
 const EXERCISE_NAME_TO_ID: Record<string, string> = {
   'weighted bulgarian split squats': 'bulgarian-split-squats',
-  'push-ups': 'push-ups',
+  'feet-elevated push-ups': 'feet-elevated-push-ups',
+  'deficit feet-elevated push-ups': 'feet-elevated-push-ups',
+  'paused feet-elevated push-ups': 'feet-elevated-push-ups',
+  'weighted feet-elevated push-ups': 'feet-elevated-push-ups',
+  'feet-elevated pike push-ups': 'feet-elevated-push-ups',
+  'push-ups': 'feet-elevated-push-ups',
   'single-arm dumbbell row': 'single-arm-db-row',
-  'weighted single-leg tåhävningar': 'single-leg-tahavningar',
+  'dumbbell bicep curls': 'db-bicep-curls',
   'lateral raises': 'lateral-raises',
-  'dumbbell rdls (or single-leg rdls)': 'dumbbell-rdls',
-  'pull-ups (overhand)': 'pull-ups',
+  'weighted dumbbell crunches': 'weighted-db-crunches',
+  'kitchen-table inverted rows': 'table-inverted-rows',
+  'kitchen-table inverted rows (bent-knee)': 'table-inverted-rows',
+  'kitchen-table inverted rows (straight-leg)': 'table-inverted-rows',
+  'feet-elevated table inverted rows': 'table-inverted-rows',
+  'paused feet-elevated table rows': 'table-inverted-rows',
+  'weighted / archer table rows': 'table-inverted-rows',
+  'pull-ups (overhand)': 'table-inverted-rows',
   'half-kneeling overhead press': 'half-kneeling-ohp',
-  'hammer or bicep curls': 'hammer-bicep-curls',
-  'suitcase carries': 'suitcase-carries',
+  'dumbbell rdls (or single-leg rdls)': 'dumbbell-rdls',
+  'hammer curls': 'hammer-curls',
+  'hammer or bicep curls': 'hammer-curls',
+  'table-anchor reverse crunches': 'reverse-crunches',
+  'table-anchor reverse crunches (bent-knee)': 'reverse-crunches',
+  'table-anchor reverse crunches (straight-leg)': 'reverse-crunches',
+  'slow-eccentric leg lowering': 'reverse-crunches',
+  'tucked dragon flag negatives': 'reverse-crunches',
+  'full dragon flag negatives': 'reverse-crunches',
 };
 
 export function resolveExerciseId(name: string, fallback?: string): string {
@@ -35,12 +53,39 @@ export function resolveExerciseId(name: string, fallback?: string): string {
   return fallback ?? normalized.replace(/[^a-z0-9]+/g, '-');
 }
 
+export function resolveExerciseAtLevel(
+  def: ExerciseDefinition,
+  exerciseLevels: Record<string, number> = {},
+): ExerciseDefinition & { currentLevel: number; maxLevel: number } {
+  const ladder = def.progressionLadder;
+  if (!ladder || ladder.length === 0) {
+    return { ...def, currentLevel: 1, maxLevel: 1 };
+  }
+  const raw = exerciseLevels[def.id] ?? 1;
+  const clamped = Math.max(1, Math.min(ladder.length, raw));
+  const lvl = ladder[clamped - 1];
+  return {
+    ...def,
+    name: lvl.name,
+    repRangeLabel: lvl.repRangeLabel,
+    minReps: lvl.minReps,
+    maxReps: lvl.maxReps,
+    cue: lvl.cue,
+    currentLevel: clamped,
+    maxLevel: ladder.length,
+  };
+}
+
 export function getExerciseDefinition(exerciseId: string, sessionId?: SessionId): ExerciseDefinition | undefined {
   if (sessionId) {
     const inSession = SESSIONS[sessionId].exercises.find((e) => e.id === exerciseId);
     if (inSession) return inSession;
   }
   return ALL_UNIQUE_EXERCISES.find((e) => e.id === exerciseId);
+}
+
+export function getEffectiveTargetSets(def: ExerciseDefinition, mainSetCount: 2 | 3): number {
+  return def.grouping === 'Finisher' ? def.targetSets : mainSetCount;
 }
 
 export function isPlannedEntry(entry: WorkoutLogEntry): boolean {
@@ -96,9 +141,16 @@ export function computeKPIs(entries: WorkoutLogEntry[]): WorkoutKPIs {
 export function getLatestCompletedEntryForExercise(
   entries: WorkoutLogEntry[],
   exerciseId: string,
+  levelFilter?: number,
 ): WorkoutLogEntry | null {
   const matches = entries
-    .filter((e) => e.exerciseId === exerciseId && !isPlannedEntry(e))
+    .filter((e) => {
+      if (e.exerciseId !== exerciseId || isPlannedEntry(e)) return false;
+      if (levelFilter !== undefined && e.level !== undefined) {
+        return e.level === levelFilter;
+      }
+      return true;
+    })
     .sort((a, b) => b.date.localeCompare(a.date));
   return matches[0] ?? null;
 }
@@ -150,36 +202,41 @@ export function getRecommendedNextSession(entries: WorkoutLogEntry[]): {
   };
 }
 
-export function getEffectiveTargetSets(def: ExerciseDefinition, mainSetCount: 2 | 3): number {
-  return def.grouping === 'Finisher' ? def.targetSets : mainSetCount;
-}
-
 export function computeProgressionForExercise(
   def: ExerciseDefinition,
   entries: WorkoutLogEntry[],
   mainSetCount: 2 | 3 = 3,
+  exerciseLevels: Record<string, number> = {},
 ): ProgressionStatus {
-  const targetSets = getEffectiveTargetSets(def, mainSetCount);
-  const latest = getLatestCompletedEntryForExercise(entries, def.id);
-  const unit = def.isTimed ? 'sec' : 'reps';
+  const resolved = resolveExerciseAtLevel(def, exerciseLevels);
+  const targetSets = getEffectiveTargetSets(resolved, mainSetCount);
+  const hasLadder = Boolean(resolved.progressionLadder && resolved.progressionLadder.length > 0);
+  const latest = getLatestCompletedEntryForExercise(
+    entries,
+    resolved.id,
+    hasLadder ? resolved.currentLevel : undefined,
+  );
+  const unit = resolved.isTimed ? 'sec' : 'reps';
 
   if (!latest) {
     return {
-      exerciseId: def.id,
-      exerciseName: def.name,
-      session: def.session,
+      exerciseId: resolved.id,
+      exerciseName: resolved.name,
+      session: resolved.session,
       state: 'new',
       lastDate: null,
       lastWeightKg: null,
-      recommendedWeightKg: def.isBodyweight ? 0 : null,
+      recommendedWeightKg: resolved.isBodyweight ? 0 : null,
       lastSets: [],
       targetSets,
-      minReps: def.minReps,
-      maxReps: def.maxReps,
-      isTimed: def.isTimed,
-      isBodyweight: def.isBodyweight,
-      headline: 'Baseline session',
-      detail: `Target ${targetSets} × ${def.repRangeLabel}`,
+      minReps: resolved.minReps,
+      maxReps: resolved.maxReps,
+      isTimed: resolved.isTimed,
+      isBodyweight: resolved.isBodyweight,
+      currentLevel: hasLadder ? resolved.currentLevel : undefined,
+      maxLevel: hasLadder ? resolved.maxLevel : undefined,
+      headline: hasLadder ? `Lvl ${resolved.currentLevel} baseline` : 'Baseline session',
+      detail: `Target ${targetSets} × ${resolved.repRangeLabel}`,
       progressRatio: 0,
     };
   }
@@ -187,68 +244,151 @@ export function computeProgressionForExercise(
   const activeSets = latest.sets.slice(0, targetSets).filter((v): v is number => v !== null);
   const setsString = activeSets.join('/');
 
-  // Bodyweight exercises (Push-ups, Pull-ups)
-  if (def.isBodyweight) {
+  // Bodyweight ladder exercises (Push-ups, Inverted Rows, Reverse Crunches)
+  if (resolved.isBodyweight) {
     const total = activeSets.reduce((s, n) => s + n, 0);
-    const hitCeiling =
-      def.maxReps !== null &&
+    const maxReps = resolved.maxReps;
+    const allHitCeiling =
+      maxReps !== null &&
       activeSets.length >= targetSets &&
-      activeSets.every((r) => r >= def.maxReps!);
+      activeSets.every((r) => r >= maxReps);
+
+    if (hasLadder && maxReps !== null && resolved.progressionLadder) {
+      const totalTargetCeiling = targetSets * maxReps;
+      const clampedSum = activeSets.reduce((sum, r) => sum + Math.min(r, maxReps), 0);
+      const missingToCeiling = Math.max(0, totalTargetCeiling - clampedSum);
+      const ratio = Math.min(1, clampedSum / totalTargetCeiling);
+      const canAdvance = resolved.currentLevel < resolved.maxLevel;
+      const nextLvl = canAdvance ? resolved.progressionLadder[resolved.currentLevel] : undefined;
+
+      if (allHitCeiling && canAdvance && nextLvl) {
+        return {
+          exerciseId: resolved.id,
+          exerciseName: resolved.name,
+          session: resolved.session,
+          state: 'level_up',
+          lastDate: latest.date,
+          lastWeightKg: 0,
+          recommendedWeightKg: 0,
+          lastSets: activeSets,
+          targetSets,
+          minReps: resolved.minReps,
+          maxReps: resolved.maxReps,
+          isTimed: resolved.isTimed,
+          isBodyweight: true,
+          currentLevel: resolved.currentLevel,
+          maxLevel: resolved.maxLevel,
+          nextLevelName: nextLvl.name,
+          headline: `Ready for Lvl ${resolved.currentLevel + 1}`,
+          detail: `Hit ${setsString} — level up to ${nextLvl.name}`,
+          progressRatio: 1,
+        };
+      }
+
+      if (missingToCeiling <= 2 && activeSets.length >= targetSets && canAdvance) {
+        return {
+          exerciseId: resolved.id,
+          exerciseName: resolved.name,
+          session: resolved.session,
+          state: 'close',
+          lastDate: latest.date,
+          lastWeightKg: 0,
+          recommendedWeightKg: 0,
+          lastSets: activeSets,
+          targetSets,
+          minReps: resolved.minReps,
+          maxReps: resolved.maxReps,
+          isTimed: resolved.isTimed,
+          isBodyweight: true,
+          currentLevel: resolved.currentLevel,
+          maxLevel: resolved.maxLevel,
+          nextLevelName: nextLvl?.name,
+          headline: `${missingToCeiling} ${missingToCeiling === 1 ? 'rep' : 'reps'} from Lvl ${
+            resolved.currentLevel + 1
+          }`,
+          detail: `Last ${setsString} — hit ${targetSets}×${maxReps} to unlock ${nextLvl?.name}`,
+          progressRatio: ratio,
+        };
+      }
+
+      return {
+        exerciseId: resolved.id,
+        exerciseName: resolved.name,
+        session: resolved.session,
+        state: 'bodyweight',
+        lastDate: latest.date,
+        lastWeightKg: 0,
+        recommendedWeightKg: 0,
+        lastSets: activeSets,
+        targetSets,
+        minReps: resolved.minReps,
+        maxReps: resolved.maxReps,
+        isTimed: resolved.isTimed,
+        isBodyweight: true,
+        currentLevel: resolved.currentLevel,
+        maxLevel: resolved.maxLevel,
+        headline: allHitCeiling
+          ? `Max Lvl ${resolved.currentLevel} (${setsString})`
+          : `Lvl ${resolved.currentLevel} (${setsString})`,
+        detail: `Build toward ${targetSets}×${maxReps} ${unit}`,
+        progressRatio: ratio,
+      };
+    }
 
     return {
-      exerciseId: def.id,
-      exerciseName: def.name,
-      session: def.session,
+      exerciseId: resolved.id,
+      exerciseName: resolved.name,
+      session: resolved.session,
       state: 'bodyweight',
       lastDate: latest.date,
       lastWeightKg: latest.weightKg,
       recommendedWeightKg: latest.weightKg,
       lastSets: activeSets,
       targetSets,
-      minReps: def.minReps,
-      maxReps: def.maxReps,
-      isTimed: def.isTimed,
+      minReps: resolved.minReps,
+      maxReps: resolved.maxReps,
+      isTimed: resolved.isTimed,
       isBodyweight: true,
-      headline: hitCeiling
+      headline: allHitCeiling
         ? `Ceiling hit (${setsString})!`
         : `Last: ${setsString} (${total} total ${unit})`,
-      detail: def.isMaxReps
+      detail: resolved.isMaxReps
         ? `Aim to beat ${total} clean ${unit} total`
-        : `Aim to beat ${setsString} toward ${targetSets}×${def.maxReps}`,
+        : `Aim to beat ${setsString} toward ${targetSets}×${resolved.maxReps}`,
       progressRatio:
-        def.maxReps && activeSets.length > 0
-          ? Math.min(1, total / (targetSets * def.maxReps))
+        resolved.maxReps && activeSets.length > 0
+          ? Math.min(1, total / (targetSets * resolved.maxReps))
           : 0.65,
     };
   }
 
-  // Weighted exercises with a rep/time ceiling
-  if (def.maxReps !== null) {
+  // Weighted exercises (Nuobell 232 +2 kg progression)
+  if (resolved.maxReps !== null) {
     const allHitCeiling =
-      activeSets.length >= targetSets && activeSets.every((r) => r >= def.maxReps!);
-    const totalTargetCeiling = targetSets * def.maxReps;
-    const clampedSum = activeSets.reduce((sum, r) => sum + Math.min(r, def.maxReps!), 0);
+      activeSets.length >= targetSets && activeSets.every((r) => r >= resolved.maxReps!);
+    const totalTargetCeiling = targetSets * resolved.maxReps;
+    const clampedSum = activeSets.reduce((sum, r) => sum + Math.min(r, resolved.maxReps!), 0);
     const missingToCeiling = Math.max(0, totalTargetCeiling - clampedSum);
     const ratio = Math.min(1, clampedSum / totalTargetCeiling);
 
     if (allHitCeiling) {
       const nextWeight = latest.weightKg + 2;
-      const resetNote = def.minReps
-        ? `reset to ${targetSets}×${def.minReps} ${unit}`
+      const resetNote = resolved.minReps
+        ? `reset to ${targetSets}×${resolved.minReps} ${unit}`
         : `build back up`;
       return {
-        exerciseId: def.id,
-        exerciseName: def.name,
-        session: def.session,
+        exerciseId: resolved.id,
+        exerciseName: resolved.name,
+        session: resolved.session,
         state: 'level_up',
         lastDate: latest.date,
         lastWeightKg: latest.weightKg,
         recommendedWeightKg: nextWeight,
         lastSets: activeSets,
         targetSets,
-        minReps: def.minReps,
-        maxReps: def.maxReps,
-        isTimed: def.isTimed,
+        minReps: resolved.minReps,
+        maxReps: resolved.maxReps,
+        isTimed: resolved.isTimed,
         isBodyweight: false,
         headline: `Ready for ${nextWeight} kg (+2 kg)`,
         detail: `Hit ${setsString} @ ${latest.weightKg} kg — advance to ${nextWeight} kg & ${resetNote}`,
@@ -259,62 +399,114 @@ export function computeProgressionForExercise(
     if (missingToCeiling <= 2 && activeSets.length >= targetSets) {
       const nextWeight = latest.weightKg + 2;
       return {
-        exerciseId: def.id,
-        exerciseName: def.name,
-        session: def.session,
+        exerciseId: resolved.id,
+        exerciseName: resolved.name,
+        session: resolved.session,
         state: 'close',
         lastDate: latest.date,
         lastWeightKg: latest.weightKg,
         recommendedWeightKg: latest.weightKg,
         lastSets: activeSets,
         targetSets,
-        minReps: def.minReps,
-        maxReps: def.maxReps,
-        isTimed: def.isTimed,
+        minReps: resolved.minReps,
+        maxReps: resolved.maxReps,
+        isTimed: resolved.isTimed,
         isBodyweight: false,
         headline: `${missingToCeiling} ${unit === 'sec' ? 'sec' : missingToCeiling === 1 ? 'rep' : 'reps'} from ${nextWeight} kg`,
-        detail: `Last ${setsString} @ ${latest.weightKg} kg — hit ${targetSets}×${def.maxReps} to unlock ${nextWeight} kg`,
+        detail: `Last ${setsString} @ ${latest.weightKg} kg — hit ${targetSets}×${resolved.maxReps} to unlock ${nextWeight} kg`,
         progressRatio: ratio,
       };
     }
 
     return {
-      exerciseId: def.id,
-      exerciseName: def.name,
-      session: def.session,
+      exerciseId: resolved.id,
+      exerciseName: resolved.name,
+      session: resolved.session,
       state: 'building',
       lastDate: latest.date,
       lastWeightKg: latest.weightKg,
       recommendedWeightKg: latest.weightKg,
       lastSets: activeSets,
       targetSets,
-      minReps: def.minReps,
-      maxReps: def.maxReps,
-      isTimed: def.isTimed,
+      minReps: resolved.minReps,
+      maxReps: resolved.maxReps,
+      isTimed: resolved.isTimed,
       isBodyweight: false,
       headline: `Hold ${latest.weightKg} kg (${setsString})`,
-      detail: `Build toward ${targetSets}×${def.maxReps} ${unit} @ ${latest.weightKg} kg`,
+      detail: `Build toward ${targetSets}×${resolved.maxReps} ${unit} @ ${latest.weightKg} kg`,
       progressRatio: ratio,
     };
   }
 
   return {
-    exerciseId: def.id,
-    exerciseName: def.name,
-    session: def.session,
+    exerciseId: resolved.id,
+    exerciseName: resolved.name,
+    session: resolved.session,
     state: 'building',
     lastDate: latest.date,
     lastWeightKg: latest.weightKg,
     recommendedWeightKg: latest.weightKg,
     lastSets: activeSets,
     targetSets,
-    minReps: def.minReps,
-    maxReps: def.maxReps,
-    isTimed: def.isTimed,
-    isBodyweight: def.isBodyweight,
+    minReps: resolved.minReps,
+    maxReps: resolved.maxReps,
+    isTimed: resolved.isTimed,
+    isBodyweight: resolved.isBodyweight,
     headline: `Last: ${setsString} @ ${latest.weightKg} kg`,
     detail: `Keep building clean volume`,
     progressRatio: 0.5,
+  };
+}
+
+export function computeNextSessionSetTargets(
+  def: ExerciseDefinition,
+  entries: WorkoutLogEntry[],
+  mainSetCount: 2 | 3,
+  exerciseLevels: Record<string, number> = {},
+): {
+  weightKg: number;
+  targetReps: [number | null, number | null, number | null];
+  isLevelUp: boolean;
+} {
+  const resolved = resolveExerciseAtLevel(def, exerciseLevels);
+  const targetSets = getEffectiveTargetSets(resolved, mainSetCount);
+  const status = computeProgressionForExercise(def, entries, mainSetCount, exerciseLevels);
+  const floorReps = resolved.minReps ?? 8;
+
+  if (status.state === 'new' || status.lastSets.length === 0) {
+    return {
+      weightKg: resolved.isBodyweight ? 0 : status.lastWeightKg ?? 0,
+      targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
+      isLevelUp: false,
+    };
+  }
+
+  if (status.state === 'level_up') {
+    const nextKg = resolved.isBodyweight ? 0 : (status.lastWeightKg ?? 0) + 2;
+    return {
+      weightKg: nextKg,
+      targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
+      isLevelUp: true,
+    };
+  }
+
+  const prev = Array.from({ length: targetSets }, (_, i) => status.lastSets[i] ?? floorReps);
+  const ceiling = resolved.maxReps ?? floorReps + 4;
+  const belowCeiling = prev.filter((r) => r < ceiling);
+  const minVal = belowCeiling.length > 0 ? Math.min(...belowCeiling) : null;
+
+  const nudged = prev.map((r) =>
+    minVal !== null && r === minVal ? Math.min(ceiling, r + 1) : r,
+  );
+
+  return {
+    weightKg: resolved.isBodyweight ? 0 : status.lastWeightKg ?? 0,
+    targetReps: [
+      nudged[0] ?? floorReps,
+      nudged[1] ?? floorReps,
+      targetSets >= 3 ? nudged[2] ?? floorReps : null,
+    ],
+    isLevelUp: false,
   };
 }
 
@@ -323,7 +515,10 @@ export function checkLiveSetCeilingReached(
   sets: [number | null, number | null, number | null],
   targetSetsOverride?: number,
 ): boolean {
-  if (def.maxReps === null || def.isBodyweight) return false;
+  if (def.maxReps === null) return false;
+  if (def.isBodyweight && (!def.progressionLadder || def.progressionLadder.length === 0)) {
+    return false;
+  }
   const targetSets = targetSetsOverride ?? def.targetSets;
   const relevant = sets.slice(0, targetSets);
   return relevant.every((val) => val !== null && val >= def.maxReps!);

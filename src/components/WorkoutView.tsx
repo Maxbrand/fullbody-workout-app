@@ -33,6 +33,7 @@ import {
   getPlannedEntriesForDate,
   getRecommendedNextSession,
   isPlannedEntry,
+  resolveExerciseAtLevel,
 } from '../utils/progression';
 import { entriesToTSV } from '../utils/sheetsSync';
 import { CarryTimer } from './CarryTimer';
@@ -54,6 +55,7 @@ interface WorkoutViewProps {
     expressMode: boolean;
   }) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  onSetExerciseLevel: (exerciseId: string, level: number) => void;
   onStartWorkout: (sessionId: SessionId, expressMode: boolean, resumePlannedDate?: string) => void;
   onUpdateDraft: (updater: (prev: ActiveWorkoutDraft) => ActiveWorkoutDraft) => void;
   onDiscardDraft: () => void;
@@ -81,6 +83,7 @@ export function WorkoutView({
   onOpenHealthSync,
   onSyncWorkoutToHealth,
   onUpdateSettings,
+  onSetExerciseLevel,
   onStartWorkout,
   onUpdateDraft,
   onDiscardDraft,
@@ -104,10 +107,15 @@ export function WorkoutView({
   const progressionMap = useMemo(() => {
     const map: Record<string, ProgressionStatus> = {};
     for (const ex of [...SESSIONS.A.exercises, ...SESSIONS.B.exercises]) {
-      map[ex.id] = computeProgressionForExercise(ex, entries, settings.mainSetCount);
+      map[ex.id] = computeProgressionForExercise(
+        ex,
+        entries,
+        settings.mainSetCount,
+        settings.exerciseLevels,
+      );
     }
     return map;
-  }, [entries, settings.mainSetCount]);
+  }, [entries, settings.mainSetCount, settings.exerciseLevels]);
 
   useEffect(() => {
     if (activeDraft) {
@@ -194,31 +202,38 @@ export function WorkoutView({
 
           <div className="clean-list">
             {visibleExercises.map((ex) => {
-              const status = progressionMap[ex.id];
+              const resolved = resolveExerciseAtLevel(ex, settings.exerciseLevels);
+              const status = progressionMap[resolved.id];
               const suggestedKg = status?.recommendedWeightKg;
-              const effectiveSets = getEffectiveTargetSets(ex, settings.mainSetCount);
+              const effectiveSets = getEffectiveTargetSets(resolved, settings.mainSetCount);
+              const hasLadder = Boolean(resolved.progressionLadder?.length);
               return (
                 <button
-                  key={ex.id}
+                  key={resolved.id}
                   type="button"
                   className="clean-list-row"
                   onClick={() => setInfoExercise(ex)}
                 >
                   <div className="clean-list-left">
-                    <span className="clean-list-title">{ex.name}</span>
-                    <span className="clean-list-sub">{ex.grouping}</span>
+                    <span className="clean-list-title">{resolved.name}</span>
+                    <span className="clean-list-sub">
+                      {resolved.grouping}
+                      {hasLadder ? ` · Lvl ${resolved.currentLevel}/${resolved.maxLevel}` : ''}
+                    </span>
                   </div>
                   <div className="clean-list-right">
                     <span className="clean-list-meta tabular-nums">
-                      {effectiveSets} × {ex.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
-                      {ex.isBodyweight
+                      {effectiveSets} × {resolved.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
+                      {resolved.isBodyweight
                         ? ' · BW'
                         : suggestedKg !== null
                         ? ` · ${formatWeight(suggestedKg)} kg`
                         : ''}
                     </span>
                     {status?.state === 'level_up' && (
-                      <span className="badge badge-a">+2 kg</span>
+                      <span className="badge badge-a">
+                        {hasLadder ? `Lvl ${(status.currentLevel ?? 1) + 1} ready` : '+2 kg'}
+                      </span>
                     )}
                     {status?.state === 'close' && (
                       <span className="badge badge-amber">1 rep away</span>
@@ -286,8 +301,10 @@ export function WorkoutView({
 
         <ExerciseInfoDialog
           exercise={infoExercise}
+          exerciseLevels={settings.exerciseLevels}
           progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
           entries={entries}
+          onSetExerciseLevel={onSetExerciseLevel}
           onClose={() => setInfoExercise(null)}
         />
       </div>
@@ -386,7 +403,8 @@ export function WorkoutView({
 
   const handleBuildSaveEntries = (): WorkoutLogEntry[] => {
     const out: WorkoutLogEntry[] = [];
-    for (const exDef of activeExercises) {
+    for (const exDefRaw of activeExercises) {
+      const exDef = resolveExerciseAtLevel(exDefRaw, settings.exerciseLevels);
       const d = activeDraft.exercises[exDef.id];
       if (!d || d.skipped) continue;
       const targetSets = d.targetSets ?? exDef.targetSets;
@@ -400,10 +418,16 @@ export function WorkoutView({
       ];
 
       let autoNote = d.notes.trim();
-      if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets, targetSets) && !exDef.isBodyweight) {
-        autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
-          d.weightKg + 2,
-        )} kg next session.`;
+      if (!autoNote && checkLiveSetCeilingReached(exDef, cleanSets, targetSets)) {
+        if (exDef.isBodyweight && exDef.progressionLadder && exDef.currentLevel < exDef.maxLevel) {
+          autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Ready for Lvl ${
+            exDef.currentLevel + 1
+          }.`;
+        } else if (!exDef.isBodyweight) {
+          autoNote = `Hit ${targetSets}×${exDef.maxReps} ceiling! Advance to ${formatWeight(
+            d.weightKg + 2,
+          )} kg next session.`;
+        }
       }
 
       out.push({
@@ -418,6 +442,7 @@ export function WorkoutView({
         weightKg: exDef.isBodyweight ? 0 : d.weightKg,
         rpe: d.rpe,
         notes: autoNote,
+        level: exDef.progressionLadder ? exDef.currentLevel : undefined,
         isPlanned: false,
       });
     }
@@ -510,7 +535,8 @@ export function WorkoutView({
       </p>
 
       {/* Active Block Exercises (2 cards at most) */}
-      {blockExercises.map((exDef) => {
+      {blockExercises.map((exDefRaw) => {
+        const exDef = resolveExerciseAtLevel(exDefRaw, settings.exerciseLevels);
         const draftEx = activeDraft.exercises[exDef.id];
         if (!draftEx) return null;
 
@@ -519,6 +545,9 @@ export function WorkoutView({
         const doneSets = draftEx.completedSets.slice(0, targetSets).filter(Boolean).length;
         const allDone = doneSets === targetSets;
         const hitCeilingLive = checkLiveSetCeilingReached(exDef, draftEx.sets, targetSets);
+        const hasNextLevel = Boolean(
+          exDef.isBodyweight && exDef.progressionLadder && exDef.currentLevel < exDef.maxLevel,
+        );
 
         return (
           <article
@@ -534,7 +563,7 @@ export function WorkoutView({
                   <button
                     type="button"
                     className="subtle-icon-btn"
-                    onClick={() => setInfoExercise(exDef)}
+                    onClick={() => setInfoExercise(exDefRaw)}
                     aria-label={`Info and history for ${exDef.name}`}
                   >
                     <HelpCircle size={15} />
@@ -542,6 +571,7 @@ export function WorkoutView({
                 </div>
                 <p className="exercise-sub">
                   {exDef.repRangeLabel}
+                  {exDef.progressionLadder ? ` · Lvl ${exDef.currentLevel}/${exDef.maxLevel}` : ''}
                   {status?.lastSets.length
                     ? ` · Last ${status.lastSets.join('/')}${
                         status.lastWeightKg ? ` @ ${formatWeight(status.lastWeightKg)} kg` : ''
@@ -549,9 +579,25 @@ export function WorkoutView({
                     : ''}
                 </p>
                 {hitCeilingLive && (
-                  <span className="badge badge-a" style={{ marginTop: 6 }}>
-                    <Award size={11} /> Ceiling hit — +{formatWeight(draftEx.weightKg + 2)} kg next!
-                  </span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 6 }}>
+                    <span className="badge badge-a">
+                      <Award size={11} />{' '}
+                      {hasNextLevel
+                        ? `Ceiling hit — Ready for Lvl ${exDef.currentLevel + 1}!`
+                        : exDef.isBodyweight
+                        ? 'Ceiling hit!'
+                        : `Ceiling hit — +${formatWeight(draftEx.weightKg + 2)} kg next!`}
+                    </span>
+                    {hasNextLevel && (
+                      <button
+                        type="button"
+                        className="chip-btn is-active"
+                        onClick={() => onSetExerciseLevel(exDef.id, exDef.currentLevel + 1)}
+                      >
+                        Level Up
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
 
@@ -903,8 +949,10 @@ export function WorkoutView({
 
       <ExerciseInfoDialog
         exercise={infoExercise}
+        exerciseLevels={settings.exerciseLevels}
         progression={infoExercise ? progressionMap[infoExercise.id] : undefined}
         entries={entries}
+        onSetExerciseLevel={onSetExerciseLevel}
         onClose={() => setInfoExercise(null)}
       />
     </div>
@@ -913,15 +961,24 @@ export function WorkoutView({
 
 function ExerciseInfoDialog({
   exercise,
+  exerciseLevels,
   progression,
   entries,
+  onSetExerciseLevel,
   onClose,
 }: {
   exercise: ExerciseDefinition | null;
+  exerciseLevels: Record<string, number>;
   progression?: ProgressionStatus;
   entries: WorkoutLogEntry[];
+  onSetExerciseLevel: (exerciseId: string, level: number) => void;
   onClose: () => void;
 }) {
+  const resolved = useMemo(
+    () => (exercise ? resolveExerciseAtLevel(exercise, exerciseLevels) : null),
+    [exercise, exerciseLevels],
+  );
+
   const pastLogs = useMemo(() => {
     if (!exercise) return [];
     return entries
@@ -932,14 +989,20 @@ function ExerciseInfoDialog({
 
   return (
     <ModalDialog
-      open={Boolean(exercise)}
+      open={Boolean(resolved)}
       onClose={onClose}
-      title={exercise?.name ?? 'Exercise'}
-      subtitle={exercise ? `${exercise.grouping} · ${exercise.targetSets} × ${exercise.repRangeLabel}` : undefined}
+      title={resolved?.name ?? 'Exercise'}
+      subtitle={
+        resolved
+          ? `${resolved.grouping} · ${resolved.targetSets} × ${resolved.repRangeLabel}${
+              resolved.progressionLadder ? ` · Lvl ${resolved.currentLevel}/${resolved.maxLevel}` : ''
+            }`
+          : undefined
+      }
     >
-      {exercise && (
+      {resolved && (
         <>
-          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{exercise.cue}</p>
+          <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{resolved.cue}</p>
 
           {progression && (
             <div
@@ -955,12 +1018,63 @@ function ExerciseInfoDialog({
             </div>
           )}
 
+          {resolved.progressionLadder && (
+            <div className="stack-gap-sm">
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 12, fontWeight: 700, color: 'var(--text-muted)' }}>
+                  PROGRESSION LADDER (LVL {resolved.currentLevel} / {resolved.maxLevel})
+                </span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <button
+                    type="button"
+                    className="chip-btn"
+                    disabled={resolved.currentLevel <= 1}
+                    onClick={() => onSetExerciseLevel(resolved.id, resolved.currentLevel - 1)}
+                  >
+                    Prev
+                  </button>
+                  <button
+                    type="button"
+                    className="chip-btn is-active"
+                    disabled={resolved.currentLevel >= resolved.maxLevel}
+                    onClick={() => onSetExerciseLevel(resolved.id, resolved.currentLevel + 1)}
+                  >
+                    Next Level
+                  </button>
+                </div>
+              </div>
+
+              <div className="clean-list">
+                {resolved.progressionLadder.map((lvl) => {
+                  const isCurrent = lvl.level === resolved.currentLevel;
+                  return (
+                    <button
+                      key={lvl.level}
+                      type="button"
+                      className="clean-list-row"
+                      onClick={() => onSetExerciseLevel(resolved.id, lvl.level)}
+                    >
+                      <div className="clean-list-left">
+                        <span className="clean-list-title">
+                          Lvl {lvl.level}: {lvl.name}
+                        </span>
+                        <span className="clean-list-sub">{lvl.repRangeLabel}</span>
+                      </div>
+                      {isCurrent && <span className="badge badge-a">Current</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {pastLogs.length > 0 && (
             <div className="clean-list">
               {pastLogs.map((log) => (
                 <div key={log.id} className="clean-list-row is-static">
                   <span className="tabular-nums" style={{ fontSize: 13 }}>
                     {log.date}
+                    {log.level ? ` · Lvl ${log.level}` : ''}
                   </span>
                   <span className="tabular-nums" style={{ fontSize: 13, fontWeight: 600 }}>
                     {log.sets.filter((v): v is number => v !== null).join('/')} ·{' '}

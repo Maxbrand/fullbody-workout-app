@@ -31,6 +31,7 @@ interface HistoryViewProps {
   healthConnected: boolean;
   healthConfigured?: boolean;
   onOpenHealthSync: () => void;
+  onSetExerciseLevel?: (exerciseId: string, level: number) => void;
   onPushSessionToHealth?: (
     date: string,
     sessionName: string,
@@ -51,6 +52,7 @@ export function HistoryView({
   healthConnected,
   healthConfigured = false,
   onOpenHealthSync,
+  onSetExerciseLevel,
   onPushSessionToHealth,
   onUpdateEntry,
   onDeleteEntry,
@@ -68,9 +70,9 @@ export function HistoryView({
   const progressions = useMemo(
     () =>
       ALL_UNIQUE_EXERCISES.map((ex) =>
-        computeProgressionForExercise(ex, entries, settings.mainSetCount),
+        computeProgressionForExercise(ex, entries, settings.mainSetCount, settings.exerciseLevels),
       ),
-    [entries, settings.mainSetCount],
+    [entries, settings.mainSetCount, settings.exerciseLevels],
   );
   const readyOrClose = useMemo(
     () => progressions.filter((p) => p.state === 'level_up' || p.state === 'close'),
@@ -249,10 +251,10 @@ export function HistoryView({
         </section>
       )}
 
-      {/* Weight Jumps — Compact Progression */}
+      {/* Weight & Level Jumps — Compact Progression */}
       <section className="card stack-gap-sm">
         <h3 className="section-title" style={{ fontSize: 15 }}>
-          Next Up — Weight Jumps
+          Next Up — Weight &amp; Level Jumps
         </h3>
 
         {readyOrClose.length === 0 ? (
@@ -261,30 +263,53 @@ export function HistoryView({
           </p>
         ) : (
           <div className="clean-list">
-            {readyOrClose.map((item) => (
-              <div key={item.exerciseId} className="clean-list-row is-static">
-                <div className="clean-list-left" style={{ flex: 1 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                    <span className="clean-list-title">{item.exerciseName}</span>
-                    <span
-                      className={`badge ${
-                        item.state === 'level_up' ? 'badge-a' : 'badge-amber'
-                      }`}
-                    >
-                      {item.headline}
-                    </span>
-                  </div>
-                  <div className="progress-bar-track" style={{ marginTop: 6 }} aria-hidden="true">
-                    <div
-                      className={`progress-bar-fill ${
-                        item.state === 'level_up' ? 'is-level-up' : 'is-close'
-                      }`}
-                      style={{ width: `${Math.round(item.progressRatio * 100)}%` }}
-                    />
+            {readyOrClose.map((item) => {
+              const canLevelUp = Boolean(
+                item.state === 'level_up' &&
+                  item.isBodyweight &&
+                  item.currentLevel &&
+                  item.maxLevel &&
+                  item.currentLevel < item.maxLevel &&
+                  onSetExerciseLevel,
+              );
+              return (
+                <div key={item.exerciseId} className="clean-list-row is-static">
+                  <div className="clean-list-left" style={{ flex: 1 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <span className="clean-list-title">{item.exerciseName}</span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                        <span
+                          className={`badge ${
+                            item.state === 'level_up' ? 'badge-a' : 'badge-amber'
+                          }`}
+                        >
+                          {item.headline}
+                        </span>
+                        {canLevelUp && (
+                          <button
+                            type="button"
+                            className="chip-btn is-active"
+                            onClick={() =>
+                              onSetExerciseLevel!(item.exerciseId, (item.currentLevel ?? 1) + 1)
+                            }
+                          >
+                            Level Up
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="progress-bar-track" style={{ marginTop: 6 }} aria-hidden="true">
+                      <div
+                        className={`progress-bar-fill ${
+                          item.state === 'level_up' ? 'is-level-up' : 'is-close'
+                        }`}
+                        style={{ width: `${Math.round(item.progressRatio * 100)}%` }}
+                      />
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

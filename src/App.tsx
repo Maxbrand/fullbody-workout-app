@@ -25,8 +25,10 @@ import {
   writeWorkoutToGoogleHealth,
 } from './utils/healthSync';
 import {
-  computeProgressionForExercise,
+  computeNextSessionSetTargets,
   getEffectiveTargetSets,
+  getExerciseDefinition,
+  resolveExerciseAtLevel,
   todayISO,
 } from './utils/progression';
 
@@ -261,6 +263,39 @@ export function App() {
     lastSyncedAt: healthData?.source === 'google-health' ? healthData.syncedAt : null,
   };
 
+  const handleSetExerciseLevel = useCallback(
+    (exerciseId: string, nextLevel: number) => {
+      const def = getExerciseDefinition(exerciseId);
+      const maxLvl = def?.progressionLadder?.length ?? 1;
+      const clamped = Math.max(1, Math.min(maxLvl, nextLevel));
+      setSettings((prev) => ({
+        ...prev,
+        exerciseLevels: {
+          ...prev.exerciseLevels,
+          [exerciseId]: clamped,
+        },
+      }));
+      if (def) {
+        const resolved = resolveExerciseAtLevel(def, { [exerciseId]: clamped });
+        setActiveDraft((prev) => {
+          if (!prev || !prev.exercises[exerciseId]) return prev;
+          return {
+            ...prev,
+            exercises: {
+              ...prev.exercises,
+              [exerciseId]: {
+                ...prev.exercises[exerciseId],
+                name: resolved.name,
+              },
+            },
+          };
+        });
+      }
+      showToast(`Updated progression to Lvl ${clamped}`);
+    },
+    [showToast],
+  );
+
   const handleStartWorkout = (
     sessionId: SessionId,
     expressMode: boolean,
@@ -270,38 +305,36 @@ export function App() {
     const exerciseDrafts: Record<string, ActiveExerciseDraft> = {};
 
     for (const ex of session.exercises) {
-      const effectiveSets = getEffectiveTargetSets(ex, settings.mainSetCount);
-      const progression = computeProgressionForExercise(ex, entries, settings.mainSetCount);
+      const resolved = resolveExerciseAtLevel(ex, settings.exerciseLevels);
+      const effectiveSets = getEffectiveTargetSets(resolved, settings.mainSetCount);
+      const targets = computeNextSessionSetTargets(
+        ex,
+        entries,
+        settings.mainSetCount,
+        settings.exerciseLevels,
+      );
       const plannedMatch = resumePlannedDate
         ? entries.find(
             (e) =>
               e.date === resumePlannedDate &&
-              e.exerciseId === ex.id &&
+              e.exerciseId === resolved.id &&
               Boolean(e.isPlanned || e.sets.every((s) => s === null)),
           )
         : undefined;
 
-      const startWeight = plannedMatch
-        ? plannedMatch.weightKg
-        : progression.recommendedWeightKg ?? progression.lastWeightKg ?? 0;
+      const startWeight = plannedMatch ? plannedMatch.weightKg : targets.weightKg;
 
-      const defaultReps = ex.isBodyweight
-        ? null
-        : progression.state === 'level_up' && ex.minReps
-        ? ex.minReps
-        : null;
-
-      exerciseDrafts[ex.id] = {
-        exerciseId: ex.id,
-        name: ex.name,
-        grouping: ex.grouping,
+      exerciseDrafts[resolved.id] = {
+        exerciseId: resolved.id,
+        name: resolved.name,
+        grouping: resolved.grouping,
         targetSets: effectiveSets,
-        sets: [defaultReps, defaultReps, effectiveSets >= 3 ? defaultReps : null],
+        sets: targets.targetReps,
         completedSets: [false, false, false],
-        weightKg: ex.isBodyweight ? 0 : startWeight,
+        weightKg: resolved.isBodyweight ? 0 : startWeight,
         rpe: null,
         notes: plannedMatch?.notes ?? '',
-        skipped: expressMode && ex.grouping === 'Finisher',
+        skipped: expressMode && resolved.grouping === 'Finisher',
       };
     }
 
@@ -410,6 +443,7 @@ export function App() {
             onOpenHealthSync={() => setShowHealthDialog(true)}
             onSyncWorkoutToHealth={handleWriteWorkoutToHealth}
             onUpdateSettings={(patch) => setSettings((prev) => ({ ...prev, ...patch }))}
+            onSetExerciseLevel={handleSetExerciseLevel}
             onStartWorkout={handleStartWorkout}
             onUpdateDraft={(updater) =>
               setActiveDraft((prev) => (prev ? updater(prev) : prev))
@@ -441,6 +475,7 @@ export function App() {
             healthConnected={tokenValid}
             healthConfigured={Boolean(healthClientId)}
             onOpenHealthSync={() => setShowHealthDialog(true)}
+            onSetExerciseLevel={handleSetExerciseLevel}
             onPushSessionToHealth={async (date, sessionName, items) => {
               const startMs = Date.parse(`${date}T12:00:00`);
               const safeStart = Number.isFinite(startMs) ? startMs : Date.now() - 30 * 60_000;

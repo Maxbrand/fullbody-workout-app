@@ -5,6 +5,15 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type DecimalFormat = 'comma' | 'dot';
 export type ScheduleMode = '2x' | '3x';
 
+export interface ProgressionLevel {
+  level: number;
+  name: string;
+  repRangeLabel: string;
+  minReps: number;
+  maxReps: number;
+  cue: string;
+}
+
 export interface ExerciseDefinition {
   id: string;
   session: SessionId;
@@ -22,6 +31,7 @@ export interface ExerciseDefinition {
   restSeconds: number;
   restLabel: string;
   cue: string;
+  progressionLadder?: ProgressionLevel[];
 }
 
 export interface SessionDefinition {
@@ -58,6 +68,7 @@ export interface WorkoutLogEntry {
   weightKg: number;
   rpe: number | null;
   notes: string;
+  level?: number;
   isPlanned?: boolean;
 }
 
@@ -77,6 +88,9 @@ export interface ProgressionStatus {
   maxReps: number | null;
   isTimed: boolean;
   isBodyweight: boolean;
+  currentLevel?: number;
+  maxLevel?: number;
+  nextLevelName?: string;
   headline: string;
   detail: string;
   progressRatio: number; // 0 to 1
@@ -113,6 +127,7 @@ export interface AppSettings {
   decimalFormat: DecimalFormat;
   scheduleMode: ScheduleMode;
   mainSetCount: 2 | 3;
+  exerciseLevels: Record<string, number>;
 }
 
 export interface WorkoutKPIs {
