@@ -715,9 +715,22 @@ export function App() {
         <div className="app-header-inner">
           <div className="brand-group">
             <div className="brand-mark" aria-hidden="true">
-              A/B
+              <svg viewBox="0 0 64 64" width="20" height="20" aria-hidden="true">
+                <rect x="10" y="21" width="4" height="22" rx="1.6" fill="currentColor" fillOpacity={0.62} />
+                <rect x="50" y="21" width="4" height="22" rx="1.6" fill="currentColor" fillOpacity={0.62} />
+                <rect x="16.5" y="16" width="5.5" height="32" rx="1.8" fill="currentColor" />
+                <rect x="42" y="16" width="5.5" height="32" rx="1.8" fill="currentColor" />
+                <path
+                  d="M22 20 L32 34 L42 20"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={4.2}
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
             </div>
-            <h1 className="brand-title">A/B Workout</h1>
+            <h1 className="brand-title">Maxload</h1>
           </div>
 
           <nav className="desktop-nav" aria-label="Primary navigation">

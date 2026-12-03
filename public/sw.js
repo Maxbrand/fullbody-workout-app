@@ -1,4 +1,4 @@
-const CACHE_NAME = 'ab-workout-v3';
+const CACHE_NAME = 'maxload-v4';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

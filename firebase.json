@@ -54,7 +54,7 @@
   "auth": {
     "providers": {
       "googleSignIn": {
-        "oAuthBrandDisplayName": "A/B Workout Coach",
+        "oAuthBrandDisplayName": "Maxload",
         "supportEmail": "max.brandhorst@gmail.com",
         "authorizedRedirectUris": [
           "https://ab-workout-coach-max.firebaseapp.com/__/auth/handler",

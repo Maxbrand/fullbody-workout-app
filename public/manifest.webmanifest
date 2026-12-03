@@ -1,9 +1,9 @@
 {
-  "name": "Full-Body A/B Workout Coach",
-  "short_name": "A/B Workout",
+  "name": "Maxload",
+  "short_name": "Maxload",
   "start_url": "/",
   "display": "standalone",
-  "theme_color": "#191918",
+  "theme_color": "#191917",
   "background_color": "#111110",
   "icons": [
     {
