@@ -40,6 +40,7 @@ import { auth } from './utils/firebase';
 import {
   fetchGoogleHealthSnapshotBrowser,
   loadSavedGoogleClientId,
+  preloadGisScript,
   requestGoogleHealthToken,
   saveGoogleClientId,
   writeWorkoutToGoogleHealth,
@@ -194,6 +195,11 @@ export function App() {
   );
   const [showHealthDialog, setShowHealthDialog] = useState(false);
   const [isSyncingHealth, setIsSyncingHealth] = useState(false);
+  const [lastHealthWrite, setLastHealthWrite] = useState<{
+    ok: boolean;
+    message: string;
+    at: string;
+  } | null>(null);
 
   const [cloudUser, setCloudUser] = useState<User | null>(null);
   const [cloudSyncState, setCloudSyncState] = useState<CloudSyncState>('idle');
@@ -299,12 +305,23 @@ export function App() {
     return () => window.clearInterval(id);
   }, [restTimer.active, restTimer.isRunning, settings.soundEnabled]);
 
-  const showToast = useCallback((msg: string) => {
+  const toastTimerRef = useRef<number | null>(null);
+  const showToast = useCallback((msg: string, durationMs = 3400) => {
     setToast(msg);
-    window.setTimeout(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
       setToast((cur) => (cur === msg ? null : cur));
-    }, 3400);
+      toastTimerRef.current = null;
+    }, durationMs);
   }, []);
+
+  useEffect(() => {
+    if (healthClientId) {
+      preloadGisScript();
+    }
+  }, [healthClientId]);
 
   useEffect(() => {
     void resolveRedirectSignIn();
@@ -450,14 +467,27 @@ export function App() {
       setIsSyncingHealth(true);
       try {
         const token = await ensureHealthAccessToken();
-        await writeWorkoutToGoogleHealth(token, params);
+        const res = await writeWorkoutToGoogleHealth(token, params);
+        setLastHealthWrite({
+          ok: true,
+          message: `Logged ${res.summary} to Google Health`,
+          at: new Date().toISOString(),
+        });
         showToast('Logged workout to Google Health!');
-        const { snapshot } = await fetchGoogleHealthSnapshotBrowser(token);
-        setHealthData(snapshot);
+        try {
+          const { snapshot } = await fetchGoogleHealthSnapshotBrowser(token);
+          setHealthData(snapshot);
+        } catch {
+          // Write succeeded; ignore follow-up snapshot refresh warning
+        }
       } catch (err) {
-        showToast(
-          err instanceof Error ? `Google Health write failed: ${err.message}` : 'Google Health write failed',
-        );
+        const errMsg = err instanceof Error ? err.message : 'Google Health write failed';
+        setLastHealthWrite({
+          ok: false,
+          message: errMsg,
+          at: new Date().toISOString(),
+        });
+        showToast(`Google Health write failed: ${errMsg}`, 6500);
       } finally {
         setIsSyncingHealth(false);
       }
@@ -960,6 +990,7 @@ export function App() {
         status={healthStatus}
         healthData={healthData}
         isSyncing={isSyncingHealth}
+        lastWriteStatus={lastHealthWrite}
         onConnectAndSync={handleConnectAndSync}
         onSyncNow={handleSyncNow}
         onDisconnect={handleDisconnectHealth}

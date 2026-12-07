@@ -56,6 +56,10 @@ export function saveGoogleClientId(clientId: string): void {
 
 let gisLoadPromise: Promise<void> | null = null;
 
+export function preloadGisScript(): void {
+  void loadGisScript().catch(() => {});
+}
+
 export function loadGisScript(): Promise<void> {
   if (typeof window === 'undefined') return Promise.reject(new Error('Browser only'));
   const g = (window as unknown as { google?: GoogleIdentityGlobal }).google;
@@ -99,7 +103,11 @@ export async function requestGoogleHealthToken(clientId: string): Promise<{
     throw new Error('Enter your Google Cloud OAuth Client ID first.');
   }
 
-  await loadGisScript();
+  // Invoke synchronously before any await when GIS is already loaded so Safari/mobile
+  // preserves the user-gesture token for the OAuth popup.
+  if (!(window as unknown as { google?: GoogleIdentityGlobal }).google?.accounts?.oauth2?.initTokenClient) {
+    await loadGisScript();
+  }
 
   const oauth2 = (window as unknown as { google?: GoogleIdentityGlobal }).google?.accounts?.oauth2;
   if (!oauth2?.initTokenClient) {
@@ -207,6 +215,25 @@ function extractIntervalMinutes(interval: Record<string, unknown> | undefined): 
   return null;
 }
 
+function toLocalCivilTimestamp(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mm = String(d.getMinutes()).padStart(2, '0');
+  const ss = String(d.getSeconds()).padStart(2, '0');
+  return `${y}-${m}-${day}T${hh}:${mm}:${ss}`;
+}
+
+function formatExerciseEnumName(rawType: string): string {
+  return rawType
+    .toLowerCase()
+    .split('_')
+    .filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .join(' ');
+}
+
 export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Promise<{
   snapshot: HealthSnapshot;
   warnings: string[];
@@ -214,6 +241,7 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
   const now = new Date();
   const sevenDaysAgo = new Date(now.getTime() - 7 * 86_400_000);
   const fourteenDaysAgo = new Date(now.getTime() - 14 * 86_400_000);
+  const fourteenDaysCivil = toLocalCivilTimestamp(fourteenDaysAgo);
   const todayKey = toLocalDateKey(now.toISOString());
   const warnings: string[] = [];
 
@@ -231,8 +259,8 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
     healthFetch(accessToken, 'weight/dataPoints?pageSize=14'),
     healthFetch(
       accessToken,
-      `exercise/dataPoints?pageSize=25&filter=${encodeURIComponent(
-        `exercise.interval.start_time >= "${fourteenDaysAgo.toISOString()}"`,
+      `exercise/dataPoints:reconcile?pageSize=25&filter=${encodeURIComponent(
+        `exercise.interval.civil_start_time >= "${fourteenDaysCivil}"`,
       )}`,
     ).catch(() => healthFetch(accessToken, 'exercise/dataPoints?pageSize=25')),
   ]);
@@ -290,12 +318,23 @@ export async function fetchGoogleHealthSnapshotBrowser(accessToken: string): Pro
       const durationMin =
         parseIsoDurationMin(exObj.activeDuration) ?? extractIntervalMinutes(interval) ?? 0;
       const metrics = (exObj.metricsSummary as Record<string, unknown>) ?? exObj;
+      const distMm = asNumber(metrics.distanceMillimeters) ?? asNumber(exObj.distanceMillimeters);
       const distMeters = asNumber(metrics.distanceMeters) ?? asNumber(exObj.distanceMeters);
-      const distKm = distMeters !== null ? Math.round((distMeters / 1000) * 10) / 10 : undefined;
-      const avgHr = asNumber(metrics.averageHeartRateBpm) ?? asNumber(metrics.averageHeartRate);
+      const distKm =
+        distMm !== null
+          ? Math.round((distMm / 1_000_000) * 10) / 10
+          : distMeters !== null
+          ? Math.round((distMeters / 1000) * 10) / 10
+          : undefined;
+      const avgHr =
+        asNumber(metrics.averageHeartRateBeatsPerMinute) ??
+        asNumber(metrics.averageHeartRateBpm) ??
+        asNumber(metrics.averageHeartRate);
       const calories = asNumber(metrics.caloriesKcal) ?? asNumber(metrics.calories);
       const rawType = String(exObj.exerciseType || exObj.type || 'Workout');
-      const displayName = String(exObj.displayName || exObj.title || rawType.replace(/_/g, ' '));
+      const displayName = String(
+        exObj.displayName || exObj.title || formatExerciseEnumName(rawType) || 'Workout',
+      );
 
       if (!startIso) continue;
       recentActivities.push({
@@ -562,9 +601,11 @@ export async function writeWorkoutToGoogleHealth(
     entries: WorkoutLogEntry[];
     expressMode?: boolean;
   },
-): Promise<void> {
+): Promise<{ summary: string }> {
   const startMs = params.startedAt;
   const endMs = Math.max(params.endedAt, startMs + 60_000);
+  const durationSec = Math.max(60, Math.round((endMs - startMs) / 1000));
+  const durationMin = Math.max(1, Math.round(durationSec / 60));
   const utcOffsetSec = (ms: number) => `${-new Date(ms).getTimezoneOffset() * 60}s`;
 
   const exerciseLines = params.entries.map((entry) => {
@@ -578,26 +619,62 @@ export async function writeWorkoutToGoogleHealth(
     return sum + reps * entry.weightKg;
   }, 0);
 
+  const sessionTitle = params.expressMode
+    ? `Maxload ${params.sessionName} (Express)`
+    : `Maxload ${params.sessionName}`;
   const summarySuffix = totalVolume > 0 ? ` | Volume: ${Math.round(totalVolume).toLocaleString('en-US')} kg` : '';
-  const notes = `${exerciseLines.join('; ')}${summarySuffix}`.slice(0, 950);
-  const displayName = params.expressMode
-    ? `Full-Body ${params.sessionName} (Express)`
-    : `Full-Body ${params.sessionName}`;
+  const notes = `${sessionTitle} — ${exerciseLines.join('; ')}${summarySuffix}`.slice(0, 950);
 
-  await healthFetch(accessToken, 'exercise/dataPoints', {
-    method: 'POST',
-    body: JSON.stringify({
+  const interval = {
+    startTime: new Date(startMs).toISOString(),
+    startUtcOffset: utcOffsetSec(startMs),
+    endTime: new Date(endMs).toISOString(),
+    endUtcOffset: utcOffsetSec(endMs),
+  };
+
+  const primaryBody = {
+    dataSource: {
+      recordingMethod: 'MANUAL',
+    },
+    exercise: {
+      interval,
+      exerciseType: 'STRENGTH_TRAINING',
+      activeDuration: `${durationSec}s`,
+      notes,
+    },
+  };
+
+  let res: Record<string, unknown>;
+  try {
+    res = await healthFetch(accessToken, 'exercise/dataPoints', {
+      method: 'POST',
+      body: JSON.stringify(primaryBody),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : '';
+    if (!msg.includes('HTTP 400')) {
+      throw err;
+    }
+    const fallbackBody = {
+      dataSource: {
+        recordingMethod: 'MANUAL',
+      },
       exercise: {
-        interval: {
-          startTime: new Date(startMs).toISOString(),
-          startUtcOffset: utcOffsetSec(startMs),
-          endTime: new Date(endMs).toISOString(),
-          endUtcOffset: utcOffsetSec(endMs),
-        },
+        interval,
         exerciseType: 'STRENGTH_TRAINING',
-        displayName,
         notes,
       },
-    }),
-  });
+    };
+    res = await healthFetch(accessToken, 'exercise/dataPoints', {
+      method: 'POST',
+      body: JSON.stringify(fallbackBody),
+    });
+  }
+
+  const opErr = res.error as { message?: string } | undefined;
+  if (opErr) {
+    throw new Error(opErr.message || 'Google Health operation failed');
+  }
+
+  return { summary: `Strength Training (${durationMin}m)` };
 }

@@ -23,6 +23,7 @@ interface HealthSyncDialogProps {
   status: GoogleHealthStatus;
   healthData: HealthSnapshot | null;
   isSyncing: boolean;
+  lastWriteStatus?: { ok: boolean; message: string; at: string } | null;
   onConnectAndSync: (clientId: string) => Promise<void>;
   onSyncNow: () => Promise<void>;
   onDisconnect: () => void;
@@ -36,6 +37,7 @@ export function HealthSyncDialog({
   status,
   healthData,
   isSyncing,
+  lastWriteStatus = null,
   onConnectAndSync,
   onSyncNow,
   onDisconnect,
@@ -54,7 +56,7 @@ export function HealthSyncDialog({
   }, [open, status.clientId]);
 
   const currentOrigin =
-    typeof window !== 'undefined' ? window.location.origin : 'https://ab-workout-coach-max.web.app';
+    typeof window !== 'undefined' ? window.location.origin : 'https://maxload.web.app';
 
   const syncAgeLabel = formatHealthSyncAge(healthData);
   const isFresh = isHealthSnapshotFresh(healthData, 2);
@@ -131,6 +133,26 @@ export function HealthSyncDialog({
           </span>
         )}
       </div>
+
+      {lastWriteStatus && (
+        <div
+          role={lastWriteStatus.ok ? 'status' : 'alert'}
+          style={{
+            padding: '8px 12px',
+            borderRadius: 'var(--radius-sm)',
+            background: lastWriteStatus.ok ? 'var(--session-a-soft)' : 'var(--danger-soft)',
+            color: lastWriteStatus.ok ? 'var(--session-a)' : 'var(--danger)',
+            fontSize: 12,
+          }}
+        >
+          <strong>Last workout push:</strong> {lastWriteStatus.message} (
+          {new Date(lastWriteStatus.at).toLocaleTimeString([], {
+            hour: '2-digit',
+            minute: '2-digit',
+          })}
+          )
+        </div>
+      )}
 
       {healthData && !isFresh && (
         <div
@@ -237,6 +259,11 @@ export function HealthSyncDialog({
                 <Copy size={13} />
               </button>
             </div>
+            <p style={{ margin: '6px 0 0', fontSize: 11 }}>
+              If you switched URLs (e.g. to <code>https://maxload.web.app</code>), add this origin to
+              your OAuth Client in Google Cloud. Synced sessions appear in Google Health under{' '}
+              <strong>Strength training</strong> with exercises &amp; weights in Notes.
+            </p>
           </div>
         </div>
       </details>
