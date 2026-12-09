@@ -47,6 +47,7 @@ import {
   getPlannedEntriesForDate,
   getRecommendedNextSession,
   getThisWeekCompletedSessionsCount,
+  getWorkingOrEstimatedWeight,
   getWorkingWeightKg,
   isInBeginnerPhase,
   isPlannedEntry,
@@ -343,11 +344,11 @@ export function WorkoutView({
                     <span className="clean-list-meta tabular-nums">
                       {effectiveSets} × {resolved.repRangeLabel.replace(' / leg', '/leg').replace(' / side', '/side')}
                     </span>
-                    <span className="dial-pill tabular-nums">
+                    <span className="dial-pill tabular-nums" title={status?.isEstimatedWeight ? 'Estimated from your logged lifts' : undefined}>
                       {resolved.isBodyweight && !resolved.allowsAddedWeight
                         ? 'BW'
                         : dialKg !== null && dialKg > 0
-                        ? `${formatWeight(dialKg, settings.decimalFormat)} kg`
+                        ? `${status?.isEstimatedWeight ? '~' : ''}${formatWeight(dialKg, settings.decimalFormat)} kg`
                         : resolved.allowsAddedWeight
                         ? 'BW'
                         : 'Pick kg'}
@@ -852,6 +853,10 @@ export function WorkoutView({
                       : status.lastWeightKg
                       ? `@ ${formatWeight(status.lastWeightKg, settings.decimalFormat)} kg`
                       : ''}
+                  </div>
+                ) : status?.isEstimatedWeight && draftEx.weightKg !== null ? (
+                  <div className="exercise-last-line tabular-nums">
+                    Est. ~{formatWeight(status.recommendedWeightKg ?? draftEx.weightKg, settings.decimalFormat)} kg from your logged lifts — adjust freely
                   </div>
                 ) : null}
 
@@ -1592,7 +1597,8 @@ function ExerciseInfoDialog({
 
           {!resolved.isBodyweight && (
             (() => {
-              const currentWeight = getWorkingWeightKg(resolved, exerciseWeights, entries);
+              const weightInfo = getWorkingOrEstimatedWeight(resolved, exerciseWeights, entries);
+              const currentWeight = weightInfo.weightKg;
               const canApplyNextKg = Boolean(
                 (progression?.state === 'level_up' || progression?.state === 'deload') &&
                   progression.recommendedWeightKg !== null &&
@@ -1627,7 +1633,7 @@ function ExerciseInfoDialog({
                       </button>
                       <span className="weight-value tabular-nums">
                         {currentWeight !== null
-                          ? `${formatWeight(currentWeight, decimalFormat)} kg`
+                          ? `${weightInfo.isEstimated ? '~' : ''}${formatWeight(currentWeight, decimalFormat)} kg${weightInfo.isEstimated ? ' (est.)' : ''}`
                           : 'Not set'}
                       </span>
                       <button

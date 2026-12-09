@@ -16,7 +16,7 @@ import {
   formatDumbbellSetup,
   formatWeight,
   getEffectiveTargetSets,
-  getWorkingWeightKg,
+  getWorkingOrEstimatedWeight,
   resolveExerciseAtLevel,
 } from '../utils/progression';
 import { ExerciseIllustration } from './ExerciseIllustration';
@@ -31,6 +31,7 @@ interface PlanViewProps {
   onOpenHealthSync: () => void;
   onOpenCloudSync: () => void;
   onSetExerciseWeight: (exerciseId: string, weightKg: number) => void;
+  onApplyEstimatedWeights?: () => void;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
 }
 
@@ -53,9 +54,13 @@ export function PlanView({
   onOpenHealthSync,
   onOpenCloudSync,
   onSetExerciseWeight,
+  onApplyEstimatedWeights,
   onUpdateSettings,
 }: PlanViewProps) {
   const weightedExercises = ALL_UNIQUE_EXERCISES.filter((ex) => !ex.isBodyweight);
+  const estimatedCount = weightedExercises.filter(
+    (ex) => getWorkingOrEstimatedWeight(ex, settings.exerciseWeights, entries).isEstimated,
+  ).length;
   const syncAge = formatHealthSyncAge(healthData);
   const isFresh = isHealthSnapshotFresh(healthData, 2);
 
@@ -122,7 +127,8 @@ export function PlanView({
             <div className="clean-list" style={{ marginTop: 12 }}>
               {session.exercises.map((exRaw) => {
                 const ex = resolveExerciseAtLevel(exRaw, settings.exerciseLevels);
-                const dialKg = getWorkingWeightKg(ex, settings.exerciseWeights, entries);
+                const weightInfo = getWorkingOrEstimatedWeight(ex, settings.exerciseWeights, entries);
+                const dialKg = weightInfo.weightKg;
                 return (
                   <div key={`${id}-${ex.id}`} className="clean-list-row is-static">
                     <div className="clean-list-left">
@@ -153,7 +159,7 @@ export function PlanView({
                       {ex.isBodyweight
                         ? ' · BW'
                         : dialKg !== null
-                        ? ` · ${formatWeight(dialKg, settings.decimalFormat)} kg`
+                        ? ` · ${weightInfo.isEstimated ? '~' : ''}${formatWeight(dialKg, settings.decimalFormat)} kg${weightInfo.isEstimated ? ' est.' : ''}`
                         : ' · Not set'}
                     </span>
                   </div>
@@ -175,13 +181,34 @@ export function PlanView({
         </summary>
 
         <div className="clean-list" style={{ marginTop: 12 }}>
+          {estimatedCount > 0 && onApplyEstimatedWeights && (
+            <div className="clean-list-row is-static">
+              <div className="clean-list-left">
+                <span className="clean-list-title">Estimated starting weights</span>
+                <span className="clean-list-sub">
+                  Calculated from your logged lifts for {estimatedCount} unlogged exercise{estimatedCount === 1 ? '' : 's'}
+                </span>
+              </div>
+              <button
+                type="button"
+                className="chip-btn is-active"
+                onClick={onApplyEstimatedWeights}
+              >
+                Save all estimates
+              </button>
+            </div>
+          )}
           {weightedExercises.map((ex) => {
-            const dialKg = getWorkingWeightKg(ex, settings.exerciseWeights, entries);
+            const weightInfo = getWorkingOrEstimatedWeight(ex, settings.exerciseWeights, entries);
+            const dialKg = weightInfo.weightKg;
             return (
               <div key={ex.id} className="clean-list-row is-static">
                 <div className="clean-list-left">
                   <span className="clean-list-title">{ex.name}</span>
-                  <span className="clean-list-sub">{formatDumbbellSetup(ex)}</span>
+                  <span className="clean-list-sub">
+                    {formatDumbbellSetup(ex)}
+                    {weightInfo.isEstimated ? ' · Est. from your logs' : ''}
+                  </span>
                 </div>
                 <div className="weight-stepper is-compact" aria-label={`Nuobell weight for ${ex.name}`}>
                   <button
@@ -196,7 +223,9 @@ export function PlanView({
                     −
                   </button>
                   <span className="weight-value tabular-nums">
-                    {dialKg !== null ? `${formatWeight(dialKg, settings.decimalFormat)} kg` : 'Not set'}
+                    {dialKg !== null
+                      ? `${weightInfo.isEstimated ? '~' : ''}${formatWeight(dialKg, settings.decimalFormat)} kg`
+                      : 'Not set'}
                   </span>
                   <button
                     type="button"

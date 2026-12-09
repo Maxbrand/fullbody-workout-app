@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { BookOpen, Cloud, Dumbbell, History } from 'lucide-react';
 import {
+  ALL_UNIQUE_EXERCISES,
   DEFAULT_SETTINGS,
   INITIAL_LOG_ENTRIES,
   SESSIONS,
@@ -49,9 +50,10 @@ import {
   checkLiveSetCeilingReached,
   clampNuobellWeight,
   computeNextSessionSetTargets,
+  estimateWeightForUnloggedExercise,
   getEffectiveTargetSets,
   getExerciseDefinition,
-  getWorkingWeightKg,
+  getWorkingOrEstimatedWeight,
   isPlannedEntry,
   resolveExerciseAtLevel,
   todayISO,
@@ -123,10 +125,10 @@ function hydrateActiveDraft(
   const nextExercises: Record<string, ActiveExerciseDraft> = {};
   for (const [id, exDraft] of Object.entries(rawDraft.exercises)) {
     const def = getExerciseDefinition(exDraft.exerciseId || id, rawDraft.sessionId);
-    if (def && !def.isBodyweight && (exDraft.weightKg === 0 || exDraft.weightKg === undefined)) {
+    if (def && !def.isBodyweight && (exDraft.weightKg === 0 || exDraft.weightKg === null || exDraft.weightKg === undefined)) {
       nextExercises[id] = {
         ...exDraft,
-        weightKg: getWorkingWeightKg(def, settings.exerciseWeights, entries),
+        weightKg: getWorkingOrEstimatedWeight(def, settings.exerciseWeights, entries).weightKg,
       };
       changed = true;
     } else {
@@ -579,6 +581,55 @@ export function App() {
     [commitSettings, showToast],
   );
 
+  const handleApplyEstimatedWeights = useCallback(() => {
+    const currentWeights = settingsRef.current.exerciseWeights;
+    const currentEntries = entriesRef.current;
+    const additions: Record<string, number> = {};
+
+    for (const ex of ALL_UNIQUE_EXERCISES) {
+      if (ex.isBodyweight) continue;
+      if ((currentWeights[ex.id] ?? 0) > 0) continue;
+      const hasLogged = currentEntries.some(
+        (e) => e.exerciseId === ex.id && !isPlannedEntry(e) && e.weightKg > 0,
+      );
+      if (hasLogged) continue;
+      const est = estimateWeightForUnloggedExercise(ex, currentWeights, currentEntries);
+      if (est) {
+        additions[ex.id] = est.weightKg;
+      }
+    }
+
+    const count = Object.keys(additions).length;
+    if (count === 0) {
+      showToast('All weighted exercises already have logged or saved weights');
+      return;
+    }
+
+    commitSettings((prev) => ({
+      ...prev,
+      exerciseWeights: {
+        ...prev.exerciseWeights,
+        ...additions,
+      },
+    }));
+
+    setActiveDraft((prev) => {
+      if (!prev) return prev;
+      const nextExercises = { ...prev.exercises };
+      let updated = false;
+      for (const [slotId, exDraft] of Object.entries(nextExercises)) {
+        const addedKg = additions[exDraft.exerciseId];
+        if (addedKg !== undefined && (!exDraft.weightKg || exDraft.weightKg <= 0)) {
+          nextExercises[slotId] = { ...exDraft, weightKg: addedKg };
+          updated = true;
+        }
+      }
+      return updated ? { ...prev, exercises: nextExercises } : prev;
+    });
+
+    showToast(`Saved ${count} estimated starting weight${count === 1 ? '' : 's'}`);
+  }, [commitSettings, showToast]);
+
   const handleStartWorkout = (
     sessionId: SessionId,
     options: { expressMode: boolean; skipLegs: boolean; resumePlannedDate?: string },
@@ -936,6 +987,7 @@ export function App() {
             onOpenHealthSync={() => setShowHealthDialog(true)}
             onOpenCloudSync={() => setShowCloudDialog(true)}
             onSetExerciseWeight={handleSetExerciseWeight}
+            onApplyEstimatedWeights={handleApplyEstimatedWeights}
             onUpdateSettings={(patch) => commitSettings(patch)}
           />
         )}

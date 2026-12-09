@@ -155,6 +155,106 @@ export function formatWeight(kg: number, decimalFormat: DecimalFormat = 'comma')
   return formatDecimal(kg, decimalFormat, 1);
 }
 
+// Biomechanical strength ratios normalized to 1-arm DB Row = 1.00 @ 10 reps (per dumbbell)
+const STRENGTH_PROFILES: Record<string, { index: number; reliability: number }> = {
+  'single-arm-db-row': { index: 1.0, reliability: 2.2 },
+  'dumbbell-rdls': { index: 1.05, reliability: 2.0 },
+  'bulgarian-split-squats': { index: 0.9, reliability: 1.8 },
+  'close-grip-floor-press': { index: 0.88, reliability: 2.0 },
+  'overhead-triceps-ext': { index: 0.78, reliability: 1.2 },
+  'weighted-db-crunches': { index: 0.74, reliability: 0.9 },
+  'half-kneeling-ohp': { index: 0.72, reliability: 1.8 },
+  'hammer-curls': { index: 0.66, reliability: 1.4 },
+  'db-bicep-curls': { index: 0.6, reliability: 1.4 },
+  'lateral-raises': { index: 0.36, reliability: 0.6 },
+};
+
+const SIBLING_PAIRS: Record<string, string[]> = {
+  'hammer-curls': ['db-bicep-curls', 'single-arm-db-row'],
+  'db-bicep-curls': ['hammer-curls', 'single-arm-db-row'],
+  'dumbbell-rdls': ['bulgarian-split-squats'],
+  'bulgarian-split-squats': ['dumbbell-rdls'],
+  'close-grip-floor-press': ['half-kneeling-ohp', 'overhead-triceps-ext'],
+  'half-kneeling-ohp': ['close-grip-floor-press', 'lateral-raises'],
+  'overhead-triceps-ext': ['close-grip-floor-press', 'half-kneeling-ohp'],
+  'single-arm-db-row': ['hammer-curls', 'db-bicep-curls'],
+};
+
+export function estimateWeightForUnloggedExercise(
+  def: ExerciseDefinition,
+  exerciseWeights: Record<string, number> = {},
+  entries: WorkoutLogEntry[] = [],
+): { weightKg: number; basedOnCount: number } | null {
+  if (def.isBodyweight) return null;
+  const targetProfile = STRENGTH_PROFILES[def.id];
+  if (!targetProfile) return null;
+
+  let weightedScaleSum = 0;
+  let totalWeight = 0;
+  let basedOnCount = 0;
+
+  for (const ex of ALL_UNIQUE_EXERCISES) {
+    if (ex.id === def.id || ex.isBodyweight) continue;
+    const profile = STRENGTH_PROFILES[ex.id];
+    if (!profile) continue;
+
+    const latest = getLatestCompletedEntryForExercise(entries, ex.id);
+    const savedDial = exerciseWeights[ex.id];
+    let anchorKg: number | null = null;
+    let avgReps = ((ex.minReps ?? 10) + (ex.maxReps ?? 12)) / 2;
+    let reliability = profile.reliability;
+
+    if (latest && latest.weightKg > 0) {
+      anchorKg = latest.weightKg;
+      const validReps = latest.sets.filter((v): v is number => v !== null && v > 0);
+      if (validReps.length > 0) {
+        avgReps = validReps.reduce((s, r) => s + r, 0) / validReps.length;
+      }
+    } else if (typeof savedDial === 'number' && savedDial > 0) {
+      anchorKg = savedDial;
+      reliability *= 0.75;
+    }
+
+    if (anchorKg === null || anchorKg <= 0) continue;
+
+    const w10 = (anchorKg * (1 + avgReps / 30)) / (1 + 10 / 30);
+    const siblingBoost = SIBLING_PAIRS[def.id]?.includes(ex.id) ? 1.8 : 1.0;
+    const weight = reliability * siblingBoost;
+
+    weightedScaleSum += (w10 / profile.index) * weight;
+    totalWeight += weight;
+    basedOnCount += 1;
+  }
+
+  if (totalWeight === 0 || basedOnCount === 0) return null;
+
+  const userScale = weightedScaleSum / totalWeight;
+  const targetMidReps = ((def.minReps ?? 10) + (def.maxReps ?? 12)) / 2;
+  const rawKg =
+    ((userScale * targetProfile.index * (1 + 10 / 30)) / (1 + targetMidReps / 30)) * 0.94;
+
+  return {
+    weightKg: clampNuobellWeight(rawKg),
+    basedOnCount,
+  };
+}
+
+export function getWorkingOrEstimatedWeight(
+  def: ExerciseDefinition,
+  exerciseWeights: Record<string, number> = {},
+  entries: WorkoutLogEntry[] = [],
+): { weightKg: number | null; isEstimated: boolean; basedOnCount: number } {
+  const exact = getWorkingWeightKg(def, exerciseWeights, entries);
+  if (exact !== null) {
+    return { weightKg: exact, isEstimated: false, basedOnCount: 0 };
+  }
+  const est = estimateWeightForUnloggedExercise(def, exerciseWeights, entries);
+  if (est) {
+    return { weightKg: est.weightKg, isEstimated: true, basedOnCount: est.basedOnCount };
+  }
+  return { weightKg: null, isEstimated: false, basedOnCount: 0 };
+}
+
 export function getWorkingWeightKg(
   def: ExerciseDefinition,
   exerciseWeights: Record<string, number> = {},
@@ -391,6 +491,13 @@ export function computeProgressionForExercise(
   const workingWeightKg = getWorkingWeightKg(resolved, exerciseWeights, entries);
 
   if (!latest) {
+    const estimated =
+      !resolved.isBodyweight && workingWeightKg === null
+        ? estimateWeightForUnloggedExercise(resolved, exerciseWeights, entries)
+        : null;
+    const displayKg = workingWeightKg ?? estimated?.weightKg ?? null;
+    const isEst = Boolean(estimated && workingWeightKg === null);
+
     return {
       exerciseId: resolved.id,
       exerciseName: resolved.name,
@@ -398,7 +505,8 @@ export function computeProgressionForExercise(
       state: 'new',
       lastDate: null,
       lastWeightKg: null,
-      recommendedWeightKg: workingWeightKg,
+      recommendedWeightKg: displayKg,
+      isEstimatedWeight: isEst,
       lastSets: [],
       targetSets,
       minReps: resolved.minReps,
@@ -413,11 +521,17 @@ export function computeProgressionForExercise(
         ? `Lvl ${resolved.currentLevel} baseline`
         : resolved.isBodyweight
         ? 'Baseline session'
+        : isEst && displayKg !== null
+        ? `Est. ${formatWeight(displayKg)} kg`
         : workingWeightKg !== null
         ? `Dial ${formatWeight(workingWeightKg)} kg`
         : 'Pick starting weight',
       detail: resolved.isBodyweight
         ? `Target ${targetSets} × ${resolved.repRangeLabel}`
+        : isEst && estimated
+        ? `Estimated from ${estimated.basedOnCount} logged lift${
+            estimated.basedOnCount === 1 ? '' : 's'
+          } · ${formatDumbbellSetup(resolved)}`
         : `${formatDumbbellSetup(resolved)} · Target ${targetSets} × ${resolved.repRangeLabel}`,
       progressRatio: 0,
     };
@@ -791,8 +905,12 @@ export function computeNextSessionSetTargets(
   const floorReps = resolved.minReps ?? 8;
 
   if (status.state === 'new' || status.lastSets.length === 0) {
+    const resolvedWeight =
+      resolved.isBodyweight && !resolved.allowsAddedWeight
+        ? 0
+        : workingWeightKg ?? status.recommendedWeightKg;
     return {
-      weightKg: resolved.isBodyweight && !resolved.allowsAddedWeight ? 0 : workingWeightKg,
+      weightKg: resolvedWeight,
       targetReps: [floorReps, floorReps, targetSets >= 3 ? floorReps : null],
       isLevelUp: false,
     };

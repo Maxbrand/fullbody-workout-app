@@ -95,6 +95,7 @@ export interface ProgressionStatus {
   lastDate: string | null;
   lastWeightKg: number | null;
   recommendedWeightKg: number | null;
+  isEstimatedWeight?: boolean;
   lastSets: (number | null)[];
   targetSets: number;
   minReps: number | null;
