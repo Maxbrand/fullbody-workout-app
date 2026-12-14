@@ -1628,7 +1628,7 @@ dialog.app-dialog::backdrop {
 
 .illustration-frame {
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--surface-elevated);
   padding: 10px 12px 8px;
   margin-bottom: 12px;
@@ -1643,13 +1643,13 @@ dialog.app-dialog::backdrop {
 .illustration-svg {
   display: block;
   width: 100%;
-  max-width: 300px;
+  max-width: 390px;
   height: auto;
   margin: 0 auto;
 }
 
 .illustration-frame.is-compact .illustration-svg {
-  max-width: 240px;
+  max-width: 350px;
 }
 
 .illustration-caption {

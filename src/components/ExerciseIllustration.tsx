@@ -9,7 +9,12 @@ interface ExerciseIllustrationProps {
 interface DiagramMeta {
   title: string;
   caption: string;
+  accent: 'a' | 'b';
+  startLabel: string;
+  endLabel: string;
 }
+
+type Pt = [number, number];
 
 function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
   switch (exerciseId) {
@@ -18,83 +23,125 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
         return {
           title: 'Feet-Elevated Pike Push-up Form',
           caption: 'Hips stacked high over shoulders · press nose forward & up',
+          accent: 'a',
+          startLabel: '1 · PIKE TOP',
+          endLabel: '2 · LOWER',
         };
       }
       if (level === 2) {
         return {
           title: 'Deficit Feet-Elevated Push-up Form',
           caption: 'Hands on DBs for extra depth · 45° elbows · straight plank',
+          accent: 'a',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · DEEP STRETCH',
         };
       }
       if (level === 3) {
         return {
           title: 'Paused Feet-Elevated Push-up Form',
           caption: '2s pause at chest bottom · straight plank · drive through palms',
+          accent: 'a',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · 2s PAUSE',
         };
       }
       if (level === 4) {
         return {
           title: 'Weighted Feet-Elevated Push-up Form',
-          caption: 'Loaded backpack · feet elevated · brace core',
+          caption: 'Loaded backpack · feet elevated · brace core throughout',
+          accent: 'a',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · BOTTOM',
         };
       }
       return {
         title: 'Feet-Elevated Push-up Form',
-        caption: 'Feet on chair · elbows 45° · lower chest toward floor',
+        caption: 'Feet on chair · elbows 45° · lower chest cleanly toward floor',
+        accent: 'a',
+        startLabel: '1 · TOP PLANK',
+        endLabel: '2 · BOTTOM',
       };
 
     case 'single-arm-db-row':
       return {
         title: 'Lat-Style Single-Arm Dumbbell Row Form',
         caption: 'Flat back · pull elbow back toward hip, not straight up to chest',
+        accent: 'a',
+        startLabel: '1 · STRETCH',
+        endLabel: '2 · TO HIP',
       };
 
     case 'overhead-triceps-ext':
       return {
         title: 'Overhead Dumbbell Triceps Extension Form',
         caption: '1 DB both hands · elbows pointed up & close · deep behind-head stretch',
+        accent: 'a',
+        startLabel: '1 · STRETCH',
+        endLabel: '2 · LOCKOUT',
       };
 
     case 'close-grip-floor-press':
       return {
         title: 'Close-Grip Dumbbell Floor Press Form',
-        caption: 'On floor · DBs touching, palms inward · elbows stop gently on floor',
+        caption: 'On floor · DBs touching, palms inward · triceps stop softly on floor',
+        accent: 'b',
+        startLabel: '1 · ELBOWS FLOOR',
+        endLabel: '2 · PRESS UP',
       };
 
     case 'rear-delt-flies':
       return {
         title: 'Bent-Over Rear-Delt Fly Form',
         caption: 'Hinge 45° · soft elbows · sweep DBs wide out to rear shoulder height',
+        accent: 'b',
+        startLabel: '1 · HANG',
+        endLabel: '2 · SWEEP WIDE',
       };
 
     case 'leaning-lateral-raise':
       return {
         title: 'Leaning Single-Arm Lateral Raise Form',
         caption: 'Brace doorframe · lean ~20° away · sweep DB out to shoulder line',
+        accent: 'a',
+        startLabel: '1 · HANG',
+        endLabel: '2 · SHOULDER LINE',
       };
 
     case 'bulgarian-split-squats':
       return {
         title: 'Bulgarian Split Squat Form',
-        caption: 'Rear foot on bench · drop back knee down & slightly back',
+        caption: 'Rear laces on chair · drop hips down & back · front shin vertical',
+        accent: 'a',
+        startLabel: '1 · STAND',
+        endLabel: '2 · SPLIT BOTTOM',
       };
 
     case 'db-bicep-curls':
       return {
         title: 'Supinated Dumbbell Curl Form',
-        caption: 'Elbows pinned at ribs · curl up with palms up · 3s lower',
+        caption: 'Elbows pinned at ribs · curl up with palms up · 3s slow lower',
+        accent: 'a',
+        startLabel: '1 · EXTEND',
+        endLabel: '2 · CURL UP',
       };
 
     case 'lateral-raises':
       return {
         title: 'Dumbbell Lateral Raise Form',
-        caption: 'Slight lean · sweep bells out in Y-arc to shoulder height',
+        caption: 'Soft elbows · sweep bells out in Y-arc to shoulder height, no shrug',
+        accent: 'b',
+        startLabel: '1 · START',
+        endLabel: '2 · RAISE OUT',
       };
 
     case 'weighted-db-crunches':
       return {
         title: 'Weighted Dumbbell Crunch Form',
-        caption: 'Dumbbell at chest · curl ribs toward pelvis · 1s peak squeeze',
+        caption: 'DB at upper chest · curl ribs toward pelvis · 1s peak squeeze',
+        accent: 'a',
+        startLabel: '1 · BRACED',
+        endLabel: '2 · CRUNCH',
       };
 
     case 'table-inverted-rows':
@@ -102,90 +149,135 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
         return {
           title: 'Table Rows (Feet Up + Backpack) Form',
           caption: 'Feet on chair + loaded backpack · pull sternum cleanly to table edge',
+          accent: 'b',
+          startLabel: '1 · DEADHANG',
+          endLabel: '2 · CHEST TO EDGE',
         };
       }
       if (level === 4) {
         return {
           title: 'Table Rows (Feet Up + 2s Hold) Form',
           caption: 'Feet on chair · pull sternum to edge · pause 2s at top',
+          accent: 'b',
+          startLabel: '1 · DEADHANG',
+          endLabel: '2 · 2s HOLD',
         };
       }
       if (level === 3) {
         return {
           title: 'Table Rows (Feet on Chair) Form',
           caption: 'Body horizontal under sturdy table · pull chest cleanly to edge',
+          accent: 'b',
+          startLabel: '1 · DEADHANG',
+          endLabel: '2 · CHEST TO EDGE',
         };
       }
       if (level === 2) {
         return {
           title: 'Table Rows (Legs Straight) Form',
           caption: 'Heels out straight · squeeze glutes · pull chest to table edge',
+          accent: 'b',
+          startLabel: '1 · DEADHANG',
+          endLabel: '2 · CHEST TO EDGE',
         };
       }
       return {
         title: 'Table Rows (Knees Bent) Form',
-        caption: 'Grip sturdy table edge · knees bent 90° · pull chest to edge',
+        caption: 'Grip sturdy table edge · knees bent 90° · pull chest cleanly to edge',
+        accent: 'b',
+        startLabel: '1 · DEADHANG',
+        endLabel: '2 · CHEST TO EDGE',
       };
 
     case 'close-grip-push-ups':
       if (level === 2) {
         return {
           title: 'Feet-Elevated Close-Grip Push-up Form',
-          caption: 'Feet on chair · narrow hands · elbows tucked to ribs',
+          caption: 'Feet on chair · narrow hands · elbows tucked close to ribs',
+          accent: 'b',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · ELBOWS TUCKED',
         };
       }
       if (level === 3) {
         return {
           title: 'Deficit Close-Grip Push-up Form',
-          caption: 'Narrow Nuobell handles + feet up · deep stretch, elbows tucked',
+          caption: 'Narrow handles + feet up · deep triceps stretch, elbows tucked',
+          accent: 'b',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · DEEP PRESS',
         };
       }
       if (level === 4) {
         return {
           title: 'Paused Feet-Elevated Close-Grip Push-up Form',
           caption: '2s bottom pause · narrow grip · elbows tucked tight',
+          accent: 'b',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · 2s PAUSE',
         };
       }
       if (level >= 5) {
         return {
           title: 'Weighted Close-Grip Push-up Form',
           caption: 'Loaded backpack · feet elevated · narrow triceps press',
+          accent: 'b',
+          startLabel: '1 · TOP PLANK',
+          endLabel: '2 · BOTTOM',
         };
       }
       return {
         title: 'Close-Grip Push-up Form',
         caption: 'Hands inside shoulder width · elbows tucked tight to ribs',
+        accent: 'b',
+        startLabel: '1 · TOP PLANK',
+        endLabel: '2 · ELBOWS TUCKED',
       };
 
     case 'half-kneeling-ohp':
       return {
         title: 'Half-Kneeling Overhead Press Form',
-        caption: 'Squeeze rear glute · press DBs up & slightly back overhead',
+        caption: 'Squeeze rear glute · stack ribcage · press DB straight overhead',
+        accent: 'b',
+        startLabel: '1 · RACK',
+        endLabel: '2 · LOCKOUT',
       };
 
     case 'dumbbell-rdls':
       return {
         title: 'Dumbbell Romanian Deadlift Form',
         caption: 'Soft knees · push hips straight back · DBs graze shins',
+        accent: 'b',
+        startLabel: '1 · STAND TALL',
+        endLabel: '2 · HINGE',
       };
 
     case 'hammer-curls':
       return {
         title: 'Standing Hammer Curl Form',
-        caption: 'Neutral palms facing inward · elbows pinned · smooth 3s lower',
+        caption: 'Neutral thumbs-up grip · elbows pinned · smooth 3s lower',
+        accent: 'b',
+        startLabel: '1 · EXTEND',
+        endLabel: '2 · NEUTRAL CURL',
       };
 
     case 'reverse-crunches':
       if (level >= 4) {
         return {
           title: level === 5 ? 'Full Dragon Flag Negative Form' : 'Tucked Dragon Flag Negative Form',
-          caption: 'Grip table leg overhead · lower straight hips slowly (4-5s)',
+          caption: 'Grip table leg overhead · lower rigid hips slowly (4–5s)',
+          accent: 'b',
+          startLabel: '1 · STACK HIGH',
+          endLabel: '2 · 4–5s LOWER',
         };
       }
       if (level === 3) {
         return {
           title: 'Slow-Eccentric Leg Lowering Form',
           caption: 'Grip table leg · curl pelvis up · 4s slow lower, low back flat',
+          accent: 'b',
+          startLabel: '1 · LOWERED',
+          endLabel: '2 · CURL + 4s',
         };
       }
       return {
@@ -193,13 +285,19 @@ function getDiagramMeta(exerciseId: string, level: number): DiagramMeta {
         caption:
           level === 2
             ? 'Grip table leg · lift straight legs & curl tailbone off floor'
-            : 'Grip table leg · curl knees & tailbone off floor toward ribs',
+            : 'Grip table leg · curl knees & tailbone cleanly off floor',
+        accent: 'b',
+        startLabel: '1 · START',
+        endLabel: '2 · CURL PELVIS',
       };
 
     default:
       return {
         title: 'Exercise Form Diagram',
         caption: 'Controlled range of motion with braced core',
+        accent: 'a',
+        startLabel: '1 · START',
+        endLabel: '2 · PEAK',
       };
   }
 }
@@ -211,11 +309,13 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
 }) => {
   const uid = React.useId().replace(/:/g, '');
   const meta = getDiagramMeta(exerciseId, level);
+  const accentColor = meta.accent === 'b' ? 'var(--session-b)' : 'var(--session-a)';
+  const markerUrl = `url(#arrow-${meta.accent}-${uid})`;
 
   return (
     <div className={`illustration-frame${compact ? ' is-compact' : ''}`}>
       <svg
-        viewBox="0 0 280 148"
+        viewBox="0 0 360 156"
         role="img"
         aria-label={meta.title}
         className="illustration-svg"
@@ -226,8 +326,8 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
             viewBox="0 0 10 10"
             refX="7.5"
             refY="5"
-            markerWidth="5.5"
-            markerHeight="5.5"
+            markerWidth="5"
+            markerHeight="5"
             orient="auto-start-reverse"
           >
             <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--session-a)" />
@@ -237,8 +337,8 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
             viewBox="0 0 10 10"
             refX="7.5"
             refY="5"
-            markerWidth="5.5"
-            markerHeight="5.5"
+            markerWidth="5"
+            markerHeight="5"
             orient="auto-start-reverse"
           >
             <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--session-b)" />
@@ -248,465 +348,894 @@ export const ExerciseIllustration: React.FC<ExerciseIllustrationProps> = ({
             viewBox="0 0 10 10"
             refX="7.5"
             refY="5"
-            markerWidth="5.5"
-            markerHeight="5.5"
+            markerWidth="5"
+            markerHeight="5"
             orient="auto-start-reverse"
           >
             <path d="M 1 1.5 L 8.5 5 L 1 8.5 z" fill="var(--amber)" />
           </marker>
         </defs>
 
-        {/* Ground line */}
+        {/* Two-phase stage baselines */}
         <line
-          x1="14"
-          y1="130"
-          x2="266"
-          y2="130"
+          x1="12"
+          y1="136"
+          x2="164"
+          y2="136"
+          stroke="var(--border)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+        />
+        <line
+          x1="196"
+          y1="136"
+          x2="348"
+          y2="136"
           stroke="var(--border)"
           strokeWidth="1.5"
           strokeLinecap="round"
         />
 
-        {renderExerciseScene(exerciseId, level, uid)}
+        {/* Center phase divider & transition pill */}
+        <line
+          x1="180"
+          y1="22"
+          x2="180"
+          y2="134"
+          stroke="var(--border)"
+          strokeWidth="1"
+          strokeDasharray="3 3"
+        />
+        <circle
+          cx="180"
+          cy="78"
+          r="9"
+          fill="var(--surface)"
+          stroke="var(--border)"
+          strokeWidth="1.2"
+        />
+        <path
+          d="M 176.5 78 H 183 M 180.5 75.2 L 183.5 78 L 180.5 80.8"
+          fill="none"
+          stroke="var(--text-muted)"
+          strokeWidth="1.5"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+
+        {/* Top-left phase labels */}
+        <PhaseTag x={12} y={7} label={meta.startLabel} />
+        <PhaseTag x={196} y={7} label={meta.endLabel} accent={accentColor} highlight />
+
+        {renderTwoPhaseScene(exerciseId, level, accentColor, markerUrl)}
       </svg>
       <div className="illustration-caption">{meta.caption}</div>
     </div>
   );
 };
 
-function Dumbbell({ x, y, rotate = 0 }: { x: number; y: number; rotate?: number }) {
+/* ---------- Articulated Athletic Primitives ---------- */
+
+function PhaseTag({
+  x,
+  y,
+  label,
+  accent,
+  highlight = false,
+}: {
+  x: number;
+  y: number;
+  label: string;
+  accent?: string;
+  highlight?: boolean;
+}) {
   return (
-    <g transform={`translate(${x} ${y}) rotate(${rotate})`}>
-      <line x1="-8" y1="0" x2="8" y2="0" stroke="var(--text)" strokeWidth="2.5" strokeLinecap="round" />
-      <rect x="-11" y="-5" width="4.5" height="10" rx="1.5" fill="var(--text)" />
-      <rect x="6.5" y="-5" width="4.5" height="10" rx="1.5" fill="var(--text)" />
+    <text
+      x={x}
+      y={y + 8}
+      fontSize="8.5"
+      fontWeight="700"
+      letterSpacing="0.04em"
+      fill={highlight && accent ? accent : 'var(--text-muted)'}
+    >
+      {label}
+    </text>
+  );
+}
+
+function GroundShadow({ cx, rx }: { cx: number; rx: number }) {
+  return <ellipse cx={cx} cy={136} rx={rx} ry={2.2} fill="var(--text)" opacity={0.1} />;
+}
+
+function TaperedTorso({
+  hip,
+  shoulder,
+  hipW = 6.5,
+  shoulderW = 10.5,
+}: {
+  hip: Pt;
+  shoulder: Pt;
+  hipW?: number;
+  shoulderW?: number;
+}) {
+  const dx = shoulder[0] - hip[0];
+  const dy = shoulder[1] - hip[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+
+  const p1: Pt = [hip[0] + nx * (hipW / 2), hip[1] + ny * (hipW / 2)];
+  const p2: Pt = [shoulder[0] + nx * (shoulderW / 2), shoulder[1] + ny * (shoulderW / 2)];
+  const p3: Pt = [shoulder[0] - nx * (shoulderW / 2), shoulder[1] - ny * (shoulderW / 2)];
+  const p4: Pt = [hip[0] - nx * (hipW / 2), hip[1] - ny * (hipW / 2)];
+
+  const d = `M ${p1[0].toFixed(1)} ${p1[1].toFixed(1)} L ${p2[0].toFixed(1)} ${p2[1].toFixed(
+    1,
+  )} L ${p3[0].toFixed(1)} ${p3[1].toFixed(1)} L ${p4[0].toFixed(1)} ${p4[1].toFixed(1)} Z`;
+
+  return (
+    <path
+      d={d}
+      fill="var(--text)"
+      stroke="var(--text)"
+      strokeWidth={3.5}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  );
+}
+
+function FrontTorso({
+  cx,
+  shoulderY,
+  hipY,
+  shoulderW = 24,
+  waistW = 14,
+}: {
+  cx: number;
+  shoulderY: number;
+  hipY: number;
+  shoulderW?: number;
+  waistW?: number;
+}) {
+  const sx = shoulderW / 2;
+  const wx = waistW / 2;
+  const d = `M ${cx - sx} ${shoulderY} L ${cx + sx} ${shoulderY} L ${cx + wx} ${hipY} L ${
+    cx - wx
+  } ${hipY} Z`;
+  return (
+    <path
+      d={d}
+      fill="var(--text)"
+      stroke="var(--text)"
+      strokeWidth={4}
+      strokeLinejoin="round"
+      strokeLinecap="round"
+    />
+  );
+}
+
+function Head({ x, y, r = 6.5, neckTo }: { x: number; y: number; r?: number; neckTo?: Pt }) {
+  return (
+    <g>
+      {neckTo && (
+        <line
+          x1={x}
+          y1={y}
+          x2={neckTo[0]}
+          y2={neckTo[1]}
+          stroke="var(--text)"
+          strokeWidth={4}
+          strokeLinecap="round"
+        />
+      )}
+      <circle cx={x} cy={y} r={r} fill="var(--text)" />
     </g>
   );
 }
 
-function renderExerciseScene(exerciseId: string, level: number, uid: string) {
+function Arm({
+  shoulder,
+  elbow,
+  hand,
+  far = false,
+}: {
+  shoulder: Pt;
+  elbow: Pt;
+  hand: Pt;
+  far?: boolean;
+}) {
+  return (
+    <g
+      stroke={far ? 'var(--text-muted)' : 'var(--text)'}
+      opacity={far ? 0.36 : 1}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <line x1={shoulder[0]} y1={shoulder[1]} x2={elbow[0]} y2={elbow[1]} strokeWidth={5.2} />
+      <line x1={elbow[0]} y1={elbow[1]} x2={hand[0]} y2={hand[1]} strokeWidth={4.2} />
+      {!far && <circle cx={hand[0]} cy={hand[1]} r={2.3} fill="var(--text)" stroke="none" />}
+    </g>
+  );
+}
+
+function Leg({
+  hip,
+  knee,
+  ankle,
+  footDir = 1,
+  footPt,
+  far = false,
+}: {
+  hip: Pt;
+  knee: Pt;
+  ankle: Pt;
+  footDir?: 1 | -1;
+  footPt?: Pt;
+  far?: boolean;
+}) {
+  const foot: Pt = footPt ?? [ankle[0] + footDir * 9, ankle[1] + 2];
+  return (
+    <g
+      stroke={far ? 'var(--text-muted)' : 'var(--text)'}
+      opacity={far ? 0.36 : 1}
+      fill="none"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <line x1={hip[0]} y1={hip[1]} x2={knee[0]} y2={knee[1]} strokeWidth={6.5} />
+      <line x1={knee[0]} y1={knee[1]} x2={ankle[0]} y2={ankle[1]} strokeWidth={5} />
+      <line x1={ankle[0]} y1={ankle[1]} x2={foot[0]} y2={foot[1]} strokeWidth={4.4} />
+    </g>
+  );
+}
+
+function Nuobell({
+  x,
+  y,
+  rotate = 0,
+  view = 'side',
+}: {
+  x: number;
+  y: number;
+  rotate?: number;
+  view?: 'side' | 'vertical' | 'end';
+}) {
+  if (view === 'end') {
+    return (
+      <g transform={`translate(${x} ${y})`}>
+        <rect
+          x="-6.5"
+          y="-6.5"
+          width="13"
+          height="13"
+          rx="3"
+          fill="var(--text)"
+          stroke="var(--surface-elevated)"
+          strokeWidth="1.5"
+        />
+        <circle cx="0" cy="0" r="2.2" fill="var(--surface-elevated)" />
+      </g>
+    );
+  }
+
+  const angle = view === 'vertical' ? rotate + 90 : rotate;
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${angle})`}>
+      <line
+        x1="-9"
+        y1="0"
+        x2="9"
+        y2="0"
+        stroke="var(--surface-elevated)"
+        strokeWidth="4.5"
+        strokeLinecap="round"
+      />
+      <line x1="-9" y1="0" x2="9" y2="0" stroke="var(--text)" strokeWidth="2.4" strokeLinecap="round" />
+      <rect
+        x="-12.5"
+        y="-5.5"
+        width="5.5"
+        height="11"
+        rx="1.6"
+        fill="var(--text)"
+        stroke="var(--surface-elevated)"
+        strokeWidth="1.1"
+      />
+      <rect
+        x="7"
+        y="-5.5"
+        width="5.5"
+        height="11"
+        rx="1.6"
+        fill="var(--text)"
+        stroke="var(--surface-elevated)"
+        strokeWidth="1.1"
+      />
+    </g>
+  );
+}
+
+function MuscleAccent({
+  p1,
+  p2,
+  color,
+  width = 8,
+}: {
+  p1: Pt;
+  p2: Pt;
+  color: string;
+  width?: number;
+}) {
+  return (
+    <line
+      x1={p1[0]}
+      y1={p1[1]}
+      x2={p2[0]}
+      y2={p2[1]}
+      stroke={color}
+      strokeWidth={width}
+      strokeLinecap="round"
+      opacity={0.34}
+    />
+  );
+}
+
+function ChairProp({ x, y, w }: { x: number; y: number; w: number }) {
+  return (
+    <g>
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={5.5}
+        rx={2}
+        fill="var(--surface-muted)"
+        stroke="var(--border)"
+        strokeWidth={1.2}
+      />
+      <line x1={x + 5} y1={y + 6} x2={x + 5} y2={136} stroke="var(--text-muted)" strokeWidth={2.2} strokeLinecap="round" />
+      <line x1={x + w - 5} y1={y + 6} x2={x + w - 5} y2={136} stroke="var(--text-muted)" strokeWidth={2.2} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function FloorMat({ x, w }: { x: number; w: number }) {
+  return (
+    <rect
+      x={x}
+      y={132.5}
+      width={w}
+      height={3.5}
+      rx={1.5}
+      fill="var(--surface-muted)"
+      stroke="var(--border)"
+      strokeWidth={1}
+    />
+  );
+}
+
+function TableProp({ x, y, w, legX }: { x: number; y: number; w: number; legX: number }) {
+  return (
+    <g>
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={6.5}
+        rx={2}
+        fill="var(--surface-muted)"
+        stroke="var(--border)"
+        strokeWidth={1.2}
+      />
+      <line x1={legX} y1={y + 6.5} x2={legX} y2={136} stroke="var(--text-muted)" strokeWidth={2.8} strokeLinecap="round" />
+    </g>
+  );
+}
+
+function BackpackProp({ x, y, rotate = 0 }: { x: number; y: number; rotate?: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) rotate(${rotate})`}>
+      <rect
+        x="-11"
+        y="-5"
+        width="22"
+        height="9"
+        rx="3.5"
+        fill="var(--amber)"
+        stroke="var(--surface-elevated)"
+        strokeWidth="1.2"
+      />
+    </g>
+  );
+}
+
+/* ---------- 16 Two-Phase Exercise Scenes ---------- */
+
+function renderTwoPhaseScene(
+  exerciseId: string,
+  level: number,
+  accentColor: string,
+  markerUrl: string,
+) {
   switch (exerciseId) {
     case 'feet-elevated-push-ups': {
-      // Elevated chair/bench on left
-      const chair = (
-        <g stroke="var(--text-muted)" strokeWidth="2" fill="none">
-          <rect x="26" y="92" width="44" height="6" rx="2" fill="var(--border)" stroke="none" />
-          <line x1="31" y1="98" x2="31" y2="130" />
-          <line x1="65" y1="98" x2="65" y2="130" />
-        </g>
-      );
-
       if (level >= 5) {
-        // Pike push-up: hips high over hands
+        // Pike Push-up: Left = inverted-V pike top; Right = head lowered forward/down
+        const renderPike = (tx: number, lowered: boolean) => {
+          const hip: Pt = lowered ? [86, 46] : [82, 42];
+          const shoulder: Pt = lowered ? [116, 86] : [112, 72];
+          const headPt: Pt = lowered ? [129, 102] : [122, 85];
+          const hand: Pt = [120, 132];
+          const elbow: Pt = lowered ? [107, 108] : [118, 102];
+          return (
+            <g transform={`translate(${tx} 0)`}>
+              <ChairProp x={22} y={92} w={38} />
+              <Leg hip={hip} knee={[60, 68]} ankle={[44, 90]} footPt={[40, 91]} far />
+              <Leg hip={hip} knee={[58, 69]} ankle={[46, 90]} footPt={[42, 91]} />
+              <Arm shoulder={shoulder} elbow={[elbow[0] - 4, elbow[1] - 2]} hand={[hand[0] - 5, hand[1]]} far />
+              <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={10} />
+              <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+              <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+              {lowered && (
+                <>
+                  <path
+                    d="M 136 80 L 148 112"
+                    fill="none"
+                    stroke={accentColor}
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                    markerEnd={markerUrl}
+                  />
+                  <text x="142" y="72" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                    NOSE FWD
+                  </text>
+                </>
+              )}
+            </g>
+          );
+        };
         return (
           <g>
-            {chair}
-            {/* Dashed top/bottom ghost */}
-            <path
-              d="M 52 91 L 128 36 L 178 106"
-              fill="none"
-              stroke="var(--text-muted)"
-              strokeWidth="2"
-              strokeDasharray="4 4"
-              opacity="0.45"
-            />
-            {/* Body in pike (inverted V) */}
-            <polyline
-              points="52,91 124,42 174,98 182,130"
-              fill="none"
-              stroke="var(--text)"
-              strokeWidth="4"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="192" cy="108" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-            {/* Motion arrow angled forward/down */}
-            <path
-              d="M 205 90 L 222 117"
-              fill="none"
-              stroke="var(--session-a)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              markerEnd={`url(#arrow-a-${uid})`}
-              markerStart={`url(#arrow-a-${uid})`}
-            />
-            <text x="128" y="25" fontSize="9.5" fill="var(--text-muted)" textAnchor="middle" fontWeight="600">
-              PIKE HIPS HIGH
-            </text>
+            {renderPike(0, false)}
+            {renderPike(184, true)}
           </g>
         );
       }
 
-      const handY = level === 2 ? 121 : 130;
+      const deficit = level === 2;
+      const paused = level === 3;
+      const weighted = level >= 4;
+      const handY = deficit ? 123 : 132;
+
+      const renderPlank = (tx: number, bottom: boolean) => {
+        const ankle: Pt = [46, 90];
+        const knee: Pt = bottom ? [73, 98] : [73, 87];
+        const hip: Pt = bottom ? [92, 104] : [90, 85];
+        const shoulder: Pt = bottom ? [126, 114] : [126, 82];
+        const hand: Pt = [128, handY];
+        const elbow: Pt = bottom ? [107, 106] : [128, 106];
+        const headPt: Pt = bottom ? [142, 112] : [142, 78];
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <ChairProp x={22} y={92} w={36} />
+            {deficit && (
+              <rect
+                x={120}
+                y={124}
+                width={16}
+                height={11.5}
+                rx={2.5}
+                fill="var(--surface-muted)"
+                stroke="var(--text-muted)"
+                strokeWidth={1.3}
+              />
+            )}
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={[44, 92]} far />
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={[44, 92]} />
+            <Arm shoulder={shoulder} elbow={[elbow[0] - 4, elbow[1]]} hand={[hand[0] - 5, hand[1]]} far />
+            {bottom && <MuscleAccent p1={[114, 112]} p2={[130, 115]} color={accentColor} width={9} />}
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={10} />
+            {weighted && (
+              <BackpackProp x={(hip[0] + shoulder[0]) / 2 - 2} y={(hip[1] + shoulder[1]) / 2 - 7} rotate={bottom ? 24 : -4} />
+            )}
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            {bottom && (
+              <>
+                <path
+                  d="M 149 82 L 149 114"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                {paused && (
+                  <text x="155" y="102" fontSize="8.5" fill="var(--amber)" fontWeight="700">
+                    2s
+                  </text>
+                )}
+              </>
+            )}
+          </g>
+        );
+      };
+
       return (
         <g>
-          {chair}
-          {/* Deficit blocks for Level 2 */}
-          {level === 2 && (
-            <g fill="var(--text-muted)">
-              <rect x="178" y="121" width="16" height="9" rx="2" />
-            </g>
-          )}
-          {/* Dashed bottom position */}
-          <line
-            x1="54"
-            y1="91"
-            x2="184"
-            y2="112"
-            stroke="var(--text-muted)"
-            strokeWidth="2.5"
-            strokeDasharray="4 4"
-            opacity="0.45"
-            strokeLinecap="round"
-          />
-          {/* Solid top plank position */}
-          <line
-            x1="54"
-            y1="91"
-            x2="188"
-            y2="84"
-            stroke="var(--text)"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          {/* Arms */}
-          <polyline
-            points={`182,84 186,${handY}`}
-            fill="none"
-            stroke="var(--text)"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-          />
-          {/* Head */}
-          <circle cx="204" cy="79" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Weighted backpack on Level 4 */}
-          {level === 4 && (
-            <rect
-              x="128"
-              y="72"
-              width="34"
-              height="12"
-              rx="4"
-              fill="var(--amber)"
-              opacity="0.85"
-            />
-          )}
-          {/* Vertical press arrow */}
-          <path
-            d="M 226 76 L 226 116"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerStart={`url(#arrow-a-${uid})`}
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          {level === 3 && (
-            <text x="234" y="100" fontSize="9.5" fill="var(--amber)" fontWeight="700">
-              2s
-            </text>
-          )}
-          <text x="48" y="82" fontSize="9" fill="var(--text-muted)" textAnchor="middle" fontWeight="600">
-            FEET UP
-          </text>
+          {renderPlank(0, false)}
+          {renderPlank(184, true)}
         </g>
       );
     }
 
     case 'single-arm-db-row': {
-      return (
-        <g>
-          {/* Bench */}
-          <rect x="44" y="92" width="108" height="7" rx="2" fill="var(--border)" />
-          <line x1="54" y1="99" x2="54" y2="130" stroke="var(--text-muted)" strokeWidth="2" />
-          <line x1="142" y1="99" x2="142" y2="130" stroke="var(--text-muted)" strokeWidth="2" />
+      const renderRow = (tx: number, pulled: boolean) => {
+        const hip: Pt = [62, 68];
+        const shoulder: Pt = [108, 54];
+        const headPt: Pt = [123, 49];
+        const farHand: Pt = [126, 91];
+        const farElbow: Pt = [118, 72];
+        const nearElbow: Pt = pulled ? [84, 52] : [108, 82];
+        const nearHand: Pt = pulled ? [76, 76] : [108, 108];
 
-          {/* Standing leg */}
-          <line x1="88" y1="74" x2="72" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          {/* Kneeling leg on bench */}
-          <polyline points="92,72 104,91 74,91" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" opacity="0.65" />
-          {/* Flat torso */}
-          <line x1="90" y1="72" x2="162" y2="62" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          {/* Bracing hand on bench */}
-          <line x1="158" y1="63" x2="142" y2="91" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" opacity="0.7" />
-          {/* Head */}
-          <circle cx="176" cy="57" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Dashed bottom hang arm + DB */}
-          <line x1="156" y1="64" x2="156" y2="108" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.5" />
-          <g opacity="0.45">
-            <Dumbbell x={156} y={113} rotate={0} />
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <ChairProp x={112} y={92} w={36} />
+            <GroundShadow cx={56} rx={18} />
+            {/* Far bracing arm & leg */}
+            <Leg hip={hip} knee={[72, 98]} ankle={[72, 132]} footDir={1} far />
+            <Arm shoulder={shoulder} elbow={farElbow} hand={farHand} far />
+            {/* Near standing leg */}
+            <Leg hip={hip} knee={[50, 100]} ankle={[44, 132]} footDir={1} />
+            {pulled && <MuscleAccent p1={[78, 63]} p2={[104, 57]} color={accentColor} width={9} />}
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={11} />
+            <Head x={headPt[0]} y={headPt[1]} r={6.2} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={nearElbow} hand={nearHand} />
+            <Nuobell x={nearHand[0]} y={nearHand[1] + 3} rotate={pulled ? -10 : 0} />
+            {pulled && (
+              <>
+                <path
+                  d="M 112 108 Q 108 82 86 78"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="88" y="34" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                  ELBOW → HIP
+                </text>
+              </>
+            )}
           </g>
-
-          {/* Rowed top arm sweeping toward hip */}
-          <polyline points="156,64 128,48 118,74" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-          <Dumbbell x={118} y={79} rotate={-8} />
-
-          {/* Curved sweep arrow to hip */}
-          <path
-            d="M 170 112 Q 186 86 135 76"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="195" y="94" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            ELBOW TO HIP
-          </text>
-          <text x="195" y="106" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
-            NOT TO CHEST
-          </text>
-        </g>
-      );
-    }
-
-    case 'overhead-triceps-ext': {
+        );
+      };
       return (
         <g>
-          {/* Seated/standing upright torso & head */}
-          <line x1="120" y1="88" x2="116" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="126" y1="88" x2="132" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="123" y1="88" x2="123" y2="48" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="127" cy="35" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Upper arm pointed vertically overhead (pinned) */}
-          <line x1="120" y1="50" x2="116" y2="20" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-
-          {/* Dashed behind-head stretch forearm + DB */}
-          <line x1="116" y1="20" x2="94" y2="44" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.5" />
-          <g opacity="0.45">
-            <Dumbbell x={90} y={48} rotate={45} />
-          </g>
-
-          {/* Locked out overhead extension */}
-          <line x1="116" y1="20" x2="116" y2="6" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={116} y={4} rotate={0} />
-
-          {/* Extension arc arrow */}
-          <path
-            d="M 80 44 A 38 38 0 0 1 102 10"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="150" y="24" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            ELBOWS UP
-          </text>
-          <text x="150" y="36" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
-            FULL STRETCH
-          </text>
-        </g>
-      );
-    }
-
-    case 'leaning-lateral-raise': {
-      return (
-        <g>
-          {/* Doorframe/post anchor on left */}
-          <line x1="72" y1="22" x2="72" y2="130" stroke="var(--text-muted)" strokeWidth="3" />
-          {/* Leaning body angled away */}
-          <line x1="88" y1="130" x2="124" y2="82" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="124" y1="82" x2="146" y2="44" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="152" cy="30" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Anchoring arm holding post */}
-          <line x1="142" y1="48" x2="72" y2="56" stroke="var(--text)" strokeWidth="3.2" strokeLinecap="round" opacity="0.7" />
-          {/* Dashed bottom arm */}
-          <line x1="148" y1="48" x2="150" y2="88" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-          {/* Raised sweeping arm */}
-          <line x1="148" y1="48" x2="196" y2="38" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={202} y={37} rotate={75} />
-
-          <path
-            d="M 164 88 A 48 48 0 0 0 198 48"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="206" y="76" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            LEAN &amp; SWEEP
-          </text>
-        </g>
-      );
-    }
-
-    case 'bulgarian-split-squats': {
-      return (
-        <g>
-          {/* Rear bench */}
-          <rect x="40" y="94" width="44" height="6" rx="2" fill="var(--border)" />
-          <line x1="46" y1="100" x2="46" y2="130" stroke="var(--text-muted)" strokeWidth="2" />
-          <line x1="78" y1="100" x2="78" y2="130" stroke="var(--text-muted)" strokeWidth="2" />
-
-          {/* Top position ghost */}
-          <polyline
-            points="132,36 132,74 176,92 176,130"
-            fill="none"
-            stroke="var(--text-muted)"
-            strokeWidth="2.5"
-            strokeDasharray="4 4"
-            opacity="0.4"
-          />
-
-          {/* Bottom split squat */}
-          {/* Torso slightly leaned */}
-          <line x1="138" y1="54" x2="128" y2="90" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="141" cy="40" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Front leg bent 90 */}
-          <polyline points="128,90 176,92 176,130" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Rear leg to bench */}
-          <polyline points="128,90 112,118 66,94" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Arm holding dumbbell */}
-          <line x1="136" y1="59" x2="146" y2="104" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" />
-          <Dumbbell x={146} y={109} rotate={5} />
-
-          {/* Vertical/slight-back arrow */}
-          <path
-            d="M 206 58 L 200 108"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerStart={`url(#arrow-a-${uid})`}
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="218" y="86" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            DOWN & BACK
-          </text>
+          {renderRow(0, false)}
+          {renderRow(184, true)}
         </g>
       );
     }
 
     case 'db-bicep-curls': {
+      const renderCurl = (tx: number, peak: boolean) => {
+        const hip: Pt = [82, 82];
+        const shoulder: Pt = [82, 44];
+        const headPt: Pt = [83, 29];
+        const elbow: Pt = [82, 74];
+        const hand: Pt = peak ? [107, 50] : [86, 102];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <GroundShadow cx={82} rx={16} />
+            <Leg hip={[80, 82]} knee={[78, 108]} ankle={[78, 132]} footDir={1} far />
+            <Leg hip={hip} knee={[84, 108]} ankle={[84, 132]} footDir={1} />
+            <Arm shoulder={shoulder} elbow={[77, 74]} hand={peak ? [96, 54] : [78, 102]} far />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6.5} neckTo={shoulder} />
+            {peak && <MuscleAccent p1={[86, 62]} p2={[96, 57]} color={accentColor} width={8} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0] + (peak ? 2 : 0)} y={hand[1] + (peak ? -2 : 2)} rotate={peak ? -25 : 0} />
+            {/* Amber elbow pin */}
+            <circle cx={elbow[0]} cy={elbow[1]} r={3.2} fill="var(--amber)" />
+            {!peak ? (
+              <text x="64" y="77" fontSize="7.5" fill="var(--amber)" textAnchor="end" fontWeight="700">
+                PINNED
+              </text>
+            ) : (
+              <>
+                <path
+                  d="M 104 102 A 34 34 0 0 0 116 58"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="122" y="88" fontSize="8" fill={accentColor} fontWeight="700">
+                  PALMS UP
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
       return (
         <g>
-          {/* Legs + Torso */}
-          <line x1="118" y1="84" x2="114" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="118" y1="84" x2="126" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="118" y1="84" x2="118" y2="40" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="119" cy="26" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
+          {renderCurl(0, false)}
+          {renderCurl(184, true)}
+        </g>
+      );
+    }
 
-          {/* Upper arm pinned vertical */}
-          <line x1="120" y1="45" x2="120" y2="78" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
+    case 'overhead-triceps-ext': {
+      const renderOte = (tx: number, lockedOut: boolean) => {
+        const hip: Pt = [86, 94];
+        const shoulder: Pt = [86, 62];
+        const headPt: Pt = [89, 48];
+        const elbow: Pt = [81, 40];
+        const hand: Pt = lockedOut ? [81, 22] : [64, 54];
 
-          {/* Dashed bottom forearm */}
-          <line x1="120" y1="78" x2="128" y2="112" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-          <g opacity="0.45">
-            <Dumbbell x={129} y={116} rotate={0} />
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <ChairProp x={66} y={96} w={34} />
+            <Leg hip={hip} knee={[112, 98]} ankle={[114, 132]} footDir={1} far />
+            <Leg hip={hip} knee={[110, 100]} ankle={[110, 132]} footDir={1} />
+            <Arm shoulder={[90, 62]} elbow={[87, 41]} hand={lockedOut ? [86, 22] : [68, 54]} far />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            {lockedOut && <MuscleAccent p1={[81, 52]} p2={[81, 41]} color={accentColor} width={7} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1]} rotate={lockedOut ? 0 : 40} />
+            {lockedOut ? (
+              <>
+                <path
+                  d="M 55 48 A 28 28 0 0 1 70 22"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="116" y="42" fontSize="8" fill={accentColor} fontWeight="700">
+                  ELBOWS UP
+                </text>
+              </>
+            ) : (
+              <text x="48" y="40" fontSize="7.5" fill="var(--text-muted)" textAnchor="middle" fontWeight="700">
+                STRETCH
+              </text>
+            )}
           </g>
-
-          {/* Curled top forearm */}
-          <line x1="120" y1="78" x2="150" y2="54" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={154} y={50} rotate={-35} />
-
-          {/* Pin elbow indicator */}
-          <circle cx="120" cy="78" r="4" fill="var(--amber)" />
-          <text x="86" y="81" fontSize="9" fill="var(--amber)" textAnchor="end" fontWeight="700">
-            ELBOW PINNED
-          </text>
-
-          {/* Curved curl arc arrow */}
-          <path
-            d="M 148 112 A 40 40 0 0 0 169 62"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="180" y="96" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            PALMS UP · 3s LOWER
-          </text>
+        );
+      };
+      return (
+        <g>
+          {renderOte(0, false)}
+          {renderOte(184, true)}
         </g>
       );
     }
 
     case 'lateral-raises': {
+      const renderLat = (tx: number, raised: boolean) => {
+        const cx = 88;
+        const hipY = 82;
+        const shoulderY = 46;
+        const lShoulder: Pt = [cx - 11, shoulderY + 2];
+        const rShoulder: Pt = [cx + 11, shoulderY + 2];
+        const lElbow: Pt = raised ? [cx - 32, 48] : [cx - 16, 66];
+        const lHand: Pt = raised ? [cx - 50, 48] : [cx - 18, 88];
+        const rElbow: Pt = raised ? [cx + 32, 48] : [cx + 16, 66];
+        const rHand: Pt = raised ? [cx + 50, 48] : [cx + 18, 88];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <GroundShadow cx={cx} rx={20} />
+            <Leg hip={[cx - 6, hipY]} knee={[cx - 9, 108]} ankle={[cx - 12, 132]} footDir={-1} />
+            <Leg hip={[cx + 6, hipY]} knee={[cx + 9, 108]} ankle={[cx + 12, 132]} footDir={1} />
+            <FrontTorso cx={cx} shoulderY={shoulderY} hipY={hipY} shoulderW={22} waistW={13} />
+            <Head x={cx} y={31} r={6.5} neckTo={[cx, shoulderY]} />
+            {raised && (
+              <>
+                <MuscleAccent p1={[cx - 15, 48]} p2={[cx - 11, 56]} color={accentColor} width={7} />
+                <MuscleAccent p1={[cx + 15, 48]} p2={[cx + 11, 56]} color={accentColor} width={7} />
+              </>
+            )}
+            <Arm shoulder={lShoulder} elbow={lElbow} hand={lHand} />
+            <Arm shoulder={rShoulder} elbow={rElbow} hand={rHand} />
+            <Nuobell x={lHand[0] - (raised ? 3 : 0)} y={lHand[1]} view={raised ? 'vertical' : 'side'} />
+            <Nuobell x={rHand[0] + (raised ? 3 : 0)} y={rHand[1]} view={raised ? 'vertical' : 'side'} />
+            {raised && (
+              <>
+                <path
+                  d="M 58 84 A 34 34 0 0 1 40 58"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <path
+                  d="M 118 84 A 34 34 0 0 0 136 58"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x={cx} y={149} fontSize="7.5" fill={accentColor} textAnchor="middle" fontWeight="700">
+                  NO SHRUG
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
       return (
         <g>
-          {/* Front view stick figure */}
-          <line x1="132" y1="84" x2="124" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="148" y1="84" x2="156" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <rect x="128" y="42" width="24" height="42" rx="8" fill="none" stroke="var(--text)" strokeWidth="3.5" />
-          <circle cx="140" cy="26" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Dashed bottom arms */}
-          <line x1="127" y1="47" x2="117" y2="88" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-          <line x1="153" y1="47" x2="163" y2="88" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-
-          {/* Raised Y-plane arms (slightly below shoulder line) */}
-          <line x1="127" y1="47" x2="80" y2="52" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <line x1="153" y1="47" x2="200" y2="52" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={74} y={53} rotate={90} />
-          <Dumbbell x={206} y={53} rotate={90} />
-
-          {/* Symmetric arc arrows */}
-          <path
-            d="M 105 94 A 46 46 0 0 1 78 65"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <path
-            d="M 175 94 A 46 46 0 0 0 202 65"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="140" y="108" fontSize="9.5" fill="var(--text-muted)" textAnchor="middle" fontWeight="600">
-            SWEEP OUT · NO SHRUG
-          </text>
+          {renderLat(0, false)}
+          {renderLat(184, true)}
         </g>
       );
     }
 
     case 'weighted-db-crunches': {
+      const renderCrunch = (tx: number, crunched: boolean) => {
+        const hip: Pt = [90, 127];
+        const knee: Pt = [122, 95];
+        const ankle: Pt = [142, 130];
+        const shoulder: Pt = crunched ? [60, 92] : [44, 124];
+        const headPt: Pt = crunched ? [52, 76] : [29, 121];
+        const elbow: Pt = crunched ? [70, 102] : [54, 114];
+        const hand: Pt = crunched ? [68, 86] : [48, 106];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <FloorMat x={18} w={136} />
+            <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} far />
+            <Leg hip={hip} knee={[124, 97]} ankle={[144, 130]} footDir={1} />
+            {crunched ? (
+              <>
+                <MuscleAccent p1={[74, 118]} p2={[66, 104]} color={accentColor} width={8} />
+                <path
+                  d="M 90 127 Q 70 124 60 92"
+                  fill="none"
+                  stroke="var(--text)"
+                  strokeWidth={11}
+                  strokeLinecap="round"
+                />
+              </>
+            ) : (
+              <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={9.5} />
+            )}
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1]} rotate={crunched ? -25 : 0} />
+            {crunched && (
+              <>
+                <path
+                  d="M 42 114 A 34 34 0 0 1 56 64"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="104" y="64" fontSize="8" fill={accentColor} fontWeight="700">
+                  RIBS → PELVIS
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
       return (
         <g>
-          {/* Bent legs flat on floor */}
-          <polyline
-            points="146,125 190,94 218,128"
-            fill="none"
-            stroke="var(--text)"
-            strokeWidth="4"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          {/* Dashed lying flat torso */}
-          <line x1="146" y1="125" x2="82" y2="125" stroke="var(--text-muted)" strokeWidth="3" strokeDasharray="4 4" opacity="0.45" />
-          {/* Curled-up upper spine */}
-          <path
-            d="M 146 125 Q 112 124 88 94"
-            fill="none"
-            stroke="var(--text)"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          <circle cx="77" cy="83" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Arms holding DB on upper chest */}
-          <polyline points="94,102 106,88" fill="none" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" />
-          <Dumbbell x={109} y={84} rotate={-30} />
+          {renderCrunch(0, false)}
+          {renderCrunch(184, true)}
+        </g>
+      );
+    }
 
-          {/* Curl arrow ribs toward pelvis */}
-          <path
-            d="M 68 112 A 42 42 0 0 1 82 62"
-            fill="none"
-            stroke="var(--session-a)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-a-${uid})`}
-          />
-          <text x="150" y="64" fontSize="9.5" fill="var(--session-a)" fontWeight="700">
-            CURL RIBS → PELVIS
-          </text>
+    case 'bulgarian-split-squats': {
+      const renderSplit = (tx: number, bottom: boolean) => {
+        const hip: Pt = bottom ? [90, 96] : [92, 74];
+        const shoulder: Pt = bottom ? [98, 62] : [94, 40];
+        const headPt: Pt = bottom ? [100, 48] : [95, 26];
+        const fKnee: Pt = bottom ? [124, 96] : [116, 104];
+        const fAnkle: Pt = [122, 132];
+        const rKnee: Pt = bottom ? [78, 122] : [70, 98];
+        const rAnkle: Pt = [46, 91];
+        const hand: Pt = [shoulder[0] + 4, shoulder[1] + 40];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <ChairProp x={22} y={92} w={36} />
+            <GroundShadow cx={124} rx={14} />
+            {/* Rear leg elevated on chair */}
+            <Leg hip={hip} knee={rKnee} ankle={rAnkle} footPt={[42, 92]} far />
+            <Arm shoulder={shoulder} elbow={[shoulder[0] + 2, shoulder[1] + 20]} hand={hand} far />
+            {/* Front working leg */}
+            {bottom && <MuscleAccent p1={hip} p2={fKnee} color={accentColor} width={9.5} />}
+            <Leg hip={hip} knee={fKnee} ankle={fAnkle} footDir={1} />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={[shoulder[0] + 1, shoulder[1] + 20]} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1] + 2} />
+            {bottom && (
+              <>
+                <path
+                  d="M 142 62 L 138 104"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="148" y="84" fontSize="8" fill={accentColor} fontWeight="700">
+                  DOWN
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderSplit(0, false)}
+          {renderSplit(184, true)}
+        </g>
+      );
+    }
+
+    case 'close-grip-floor-press': {
+      const renderPress = (tx: number, pressed: boolean) => {
+        const hip: Pt = [90, 127];
+        const shoulder: Pt = [44, 124];
+        const headPt: Pt = [29, 120];
+        const knee: Pt = [122, 95];
+        const ankle: Pt = [142, 130];
+        const elbow: Pt = pressed ? [54, 98] : [55, 128];
+        const hand: Pt = pressed ? [54, 70] : [55, 102];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <FloorMat x={18} w={136} />
+            <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} far />
+            <Leg hip={hip} knee={[124, 97]} ankle={[144, 130]} footDir={1} />
+            <Arm shoulder={[42, 122]} elbow={[48, elbow[1]]} hand={[48, hand[1]]} far />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={9.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            {pressed && <MuscleAccent p1={[48, 121]} p2={[54, 102]} color={accentColor} width={8} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1] - 2} view="vertical" />
+            {pressed && (
+              <>
+                <path
+                  d="M 74 104 L 74 68"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="84" y="82" fontSize="8" fill={accentColor} fontWeight="700">
+                  DBs TOUCHING
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderPress(0, false)}
+          {renderPress(184, true)}
         </g>
       );
     }
@@ -716,134 +1245,334 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
       const straight = level >= 2;
       const paused = level === 4;
       const weighted = level >= 5;
-      return (
-        <g>
-          {/* Kitchen table on right */}
-          <rect x="132" y="54" width="94" height="8" rx="2" fill="var(--border)" />
-          <line x1="216" y1="62" x2="216" y2="130" stroke="var(--text-muted)" strokeWidth="2.5" />
-          {/* Chair on left for Level 3+ */}
-          {elevated && (
-            <g stroke="var(--text-muted)" strokeWidth="2" fill="none">
-              <rect x="44" y="92" width="38" height="6" rx="2" fill="var(--border)" stroke="none" />
-              <line x1="49" y1="98" x2="49" y2="130" />
-              <line x1="77" y1="98" x2="77" y2="130" />
-            </g>
-          )}
 
-          {/* Bottom hanging dashed torso */}
-          <line
-            x1={elevated ? 64 : straight ? 62 : 90}
-            y1={elevated ? 90 : 126}
-            x2="152"
-            y2="104"
-            stroke="var(--text-muted)"
-            strokeWidth="2.5"
-            strokeDasharray="4 4"
-            opacity="0.45"
-          />
+      const renderTableRow = (tx: number, pulled: boolean) => {
+        const shoulder: Pt = pulled ? [116, 70] : [116, 102];
+        const headPt: Pt = pulled ? [132, 66] : [132, 98];
+        const gripPt: Pt = [110, 54];
+        const elbow: Pt = pulled ? [120, 88] : [112, 78];
 
-          {/* Solid pulled-up body */}
-          {elevated ? (
-            <line x1="64" y1="90" x2="156" y2="74" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          ) : straight ? (
-            <line x1="62" y1="126" x2="156" y2="76" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          ) : (
-            <>
-              <polyline points="68,128 84,96 116,94" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-              <line x1="116" y1="94" x2="156" y2="76" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-            </>
-          )}
-          {weighted && (
-            <rect x="110" y="64" width="30" height="11" rx="3.5" fill="var(--amber)" opacity="0.88" />
-          )}
-          {/* Head */}
-          <circle cx="172" cy="70" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Arm pulling up to table edge */}
-          <polyline points="150,76 144,68 140,54" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+        const hip: Pt = elevated
+          ? pulled
+            ? [72, 82]
+            : [76, 96]
+          : straight
+          ? pulled
+            ? [76, 98]
+            : [76, 114]
+          : pulled
+          ? [78, 100]
+          : [78, 116];
 
-          {/* Pull arrow */}
-          <path
-            d="M 190 108 L 176 78"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="178" y="42" fontSize="9" fill="var(--text-muted)" textAnchor="middle" fontWeight="600">
-            {weighted ? 'BACKPACK + WEIGHT' : 'STURDY TABLE EDGE'}
-          </text>
-          <text x="200" y="102" fontSize="9.5" fill={paused ? 'var(--amber)' : 'var(--session-b)'} fontWeight="700">
-            {paused ? '2s HOLD' : 'CHEST UP'}
-          </text>
-        </g>
-      );
-    }
+        const ankle: Pt = elevated ? [38, 90] : straight ? [34, 132] : [42, 132];
+        const knee: Pt = elevated
+          ? pulled
+            ? [55, 86]
+            : [57, 93]
+          : straight
+          ? [55, 118]
+          : [54, 96];
 
-    case 'close-grip-floor-press': {
-      return (
-        <g>
-          {/* Supine back flat on floor, knees bent */}
-          <line x1="74" y1="125" x2="146" y2="125" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <polyline points="146,125 186,92 214,128" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          <circle cx="62" cy="119" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Dashed elbow resting softly on floor */}
-          <polyline points="94,124 94,104" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="3 3" opacity="0.45" />
-          {/* Pressed close-grip vertical arm */}
-          <line x1="94" y1="124" x2="94" y2="66" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={94} y={62} rotate={90} />
-
-          {/* Press arrows */}
-          <path
-            d="M 118 106 L 118 64"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerStart={`url(#arrow-b-${uid})`}
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="130" y="76" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
-            DBS TOUCHING
-          </text>
-          <text x="130" y="88" fontSize="8.5" fill="var(--text-muted)" fontWeight="600">
-            ELBOWS TO FLOOR
-          </text>
-        </g>
-      );
-    }
-
-    case 'rear-delt-flies': {
-      return (
-        <g>
-          {/* Bent-over 45 deg hinge */}
-          <line x1="118" y1="128" x2="112" y2="86" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="112" y1="86" x2="168" y2="56" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="182" cy="50" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Dashed hanging start */}
-          <line x1="164" y1="58" x2="164" y2="102" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-          <g opacity="0.45">
-            <Dumbbell x={164} y={107} rotate={0} />
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <TableProp x={102} y={48} w={54} legX={148} />
+            {elevated && <ChairProp x={18} y={92} w={34} />}
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={elevated ? [34, 92] : undefined} footDir={-1} far />
+            <Arm shoulder={shoulder} elbow={[elbow[0] - 5, elbow[1]]} hand={[gripPt[0] - 4, gripPt[1]]} far />
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={elevated ? [34, 92] : undefined} footDir={-1} />
+            {pulled && <MuscleAccent p1={hip} p2={shoulder} color={accentColor} width={9.5} />}
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={10} />
+            {weighted && (
+              <BackpackProp
+                x={(hip[0] + shoulder[0]) / 2}
+                y={(hip[1] + shoulder[1]) / 2 - 7}
+                rotate={pulled ? -14 : -4}
+              />
+            )}
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={elbow} hand={gripPt} />
+            {pulled && (
+              <>
+                <path
+                  d="M 134 108 L 122 80"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="112" y="122" fontSize="8" fill={paused ? 'var(--amber)' : accentColor} textAnchor="middle" fontWeight="700">
+                  {paused ? '2s HOLD' : 'CHEST UP'}
+                </text>
+              </>
+            )}
           </g>
+        );
+      };
+      return (
+        <g>
+          {renderTableRow(0, false)}
+          {renderTableRow(184, true)}
+        </g>
+      );
+    }
 
-          {/* Swept wide rear-delt top position */}
-          <line x1="164" y1="58" x2="212" y2="64" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={218} y={65} rotate={90} />
+    case 'half-kneeling-ohp': {
+      const renderOhp = (tx: number, locked: boolean) => {
+        const hip: Pt = [84, 96];
+        const shoulder: Pt = [84, 62];
+        const headPt: Pt = [85, 47];
+        const elbow: Pt = locked ? [84, 40] : [100, 74];
+        const hand: Pt = locked ? [84, 22] : [103, 57];
 
-          {/* Wide sweep arc */}
-          <path
-            d="M 182 106 A 46 46 0 0 0 212 76"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="206" y="42" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
-            SWEEP WIDE
-          </text>
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <FloorMat x={44} w={84} />
+            {/* Front leg planted 90° */}
+            <Leg hip={hip} knee={[114, 98]} ankle={[114, 132]} footDir={1} />
+            {/* Rear leg kneeling */}
+            <Leg hip={hip} knee={[78, 129]} ankle={[56, 130]} footPt={[52, 132]} far />
+            <Arm shoulder={[82, 64]} elbow={[74, 82]} hand={[76, 98]} far />
+            {!locked && <MuscleAccent p1={[80, 96]} p2={[88, 96]} color="var(--amber)" width={8} />}
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            {locked && <MuscleAccent p1={[86, 60]} p2={[86, 44]} color={accentColor} width={7} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1] - 2} />
+            {!locked ? (
+              <text x="58" y="100" fontSize="7.5" fill="var(--amber)" textAnchor="end" fontWeight="700">
+                GLUTE TIGHT
+              </text>
+            ) : (
+              <>
+                <path
+                  d="M 108 56 L 104 22"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="114" y="42" fontSize="8" fill={accentColor} fontWeight="700">
+                  LOCKOUT
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderOhp(0, false)}
+          {renderOhp(184, true)}
+        </g>
+      );
+    }
+
+    case 'hammer-curls': {
+      const renderHammer = (tx: number, peak: boolean) => {
+        const hip: Pt = [82, 82];
+        const shoulder: Pt = [82, 44];
+        const headPt: Pt = [83, 29];
+        const elbow: Pt = [82, 74];
+        const hand: Pt = peak ? [107, 50] : [86, 102];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <GroundShadow cx={82} rx={16} />
+            <Leg hip={[80, 82]} knee={[78, 108]} ankle={[78, 132]} footDir={1} far />
+            <Leg hip={hip} knee={[84, 108]} ankle={[84, 132]} footDir={1} />
+            <Arm shoulder={shoulder} elbow={[77, 74]} hand={peak ? [96, 54] : [78, 102]} far />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6.5} neckTo={shoulder} />
+            {peak && <MuscleAccent p1={[86, 64]} p2={[98, 56]} color={accentColor} width={8} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0] + (peak ? 2 : 0)} y={hand[1]} view="vertical" rotate={peak ? -22 : 0} />
+            <circle cx={elbow[0]} cy={elbow[1]} r={3.2} fill="var(--amber)" />
+            {peak && (
+              <>
+                <path
+                  d="M 104 102 A 34 34 0 0 0 116 58"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="122" y="88" fontSize="8" fill={accentColor} fontWeight="700">
+                  THUMBS UP
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderHammer(0, false)}
+          {renderHammer(184, true)}
+        </g>
+      );
+    }
+
+    case 'reverse-crunches': {
+      const dragonFlag = level >= 4;
+      const straight = level >= 2;
+
+      const renderReverse = (tx: number, secondPhase: boolean) => {
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <FloorMat x={32} w={128} />
+            <TableProp x={16} y={42} w={30} legX={40} />
+            <Head x={62} y={122} r={5.8} />
+            <Arm shoulder={[68, 126]} elbow={[56, 114]} hand={[40, 114]} />
+
+            {dragonFlag ? (
+              <>
+                {/* Dragon Flag: Left = stacked high, Right = 4-5s rigid lower */}
+                {(() => {
+                  const shoulder: Pt = [70, 126];
+                  const hip: Pt = secondPhase ? [112, 110] : [96, 86];
+                  const knee: Pt =
+                    level === 4
+                      ? secondPhase
+                        ? [128, 98]
+                        : [110, 74]
+                      : secondPhase
+                      ? [132, 102]
+                      : [110, 62];
+                  const ankle: Pt =
+                    level === 4
+                      ? secondPhase
+                        ? [134, 114]
+                        : [118, 90]
+                      : secondPhase
+                      ? [148, 94]
+                      : [122, 42];
+                  return (
+                    <>
+                      <MuscleAccent p1={shoulder} p2={hip} color={accentColor} width={8.5} />
+                      <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={9} />
+                      <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} far />
+                      <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} />
+                      {secondPhase && (
+                        <>
+                          <path
+                            d="M 134 54 A 52 52 0 0 1 152 88"
+                            fill="none"
+                            stroke={accentColor}
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            markerEnd={markerUrl}
+                          />
+                          <text x="142" y="46" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                            4–5s LOWER
+                          </text>
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
+              </>
+            ) : (
+              <>
+                {/* Standard / Straight / Eccentric Reverse Crunch */}
+                {(() => {
+                  const shoulder: Pt = [70, 126];
+                  const hip: Pt = secondPhase ? [110, 116] : [108, 127];
+                  const knee: Pt = secondPhase
+                    ? straight
+                      ? [102, 86]
+                      : [92, 92]
+                    : straight
+                    ? [132, 121]
+                    : [128, 104];
+                  const ankle: Pt = secondPhase
+                    ? straight
+                      ? [94, 58]
+                      : [108, 86]
+                    : straight
+                    ? [154, 115]
+                    : [148, 112];
+                  return (
+                    <>
+                      {secondPhase && <MuscleAccent p1={[94, 124]} p2={hip} color={accentColor} width={8} />}
+                      <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={9} />
+                      <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} far />
+                      <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} />
+                      {secondPhase && (
+                        <>
+                          <path
+                            d="M 142 102 A 42 42 0 0 0 112 58"
+                            fill="none"
+                            stroke={accentColor}
+                            strokeWidth={2.2}
+                            strokeLinecap="round"
+                            markerEnd={markerUrl}
+                          />
+                          <text x="136" y="54" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                            {level === 3 ? '4s LOWER' : 'CURL UP'}
+                          </text>
+                        </>
+                      )}
+                    </>
+                  );
+                })()}
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderReverse(0, false)}
+          {renderReverse(184, true)}
+        </g>
+      );
+    }
+
+    case 'dumbbell-rdls': {
+      const renderRdl = (tx: number, hinged: boolean) => {
+        const hip: Pt = hinged ? [64, 78] : [82, 78];
+        const shoulder: Pt = hinged ? [114, 62] : [82, 42];
+        const headPt: Pt = hinged ? [129, 57] : [84, 27];
+        const knee: Pt = hinged ? [78, 105] : [83, 105];
+        const ankle: Pt = [82, 132];
+        const hand: Pt = hinged ? [98, 106] : [88, 78];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <GroundShadow cx={82} rx={16} />
+            <Leg hip={hip} knee={[knee[0] + 4, knee[1]]} ankle={[ankle[0] + 4, ankle[1]]} footDir={1} far />
+            <Arm shoulder={shoulder} elbow={[shoulder[0] - 6, shoulder[1] + 20]} hand={[hand[0] + 5, hand[1]]} far />
+            {hinged && <MuscleAccent p1={hip} p2={knee} color={accentColor} width={9.5} />}
+            <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6.2} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={[shoulder[0] - 7, shoulder[1] + 21]} hand={hand} />
+            <Nuobell x={hand[0]} y={hand[1] + 2} view="end" />
+            {hinged && (
+              <>
+                <path
+                  d="M 80 62 L 46 62"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="56" y="52" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                  HIPS BACK
+                </text>
+              </>
+            )}
+          </g>
+        );
+      };
+      return (
+        <g>
+          {renderRdl(0, false)}
+          {renderRdl(184, true)}
         </g>
       );
     }
@@ -853,304 +1582,181 @@ function renderExerciseScene(exerciseId: string, level: number, uid: string) {
       const deficit = level === 3;
       const paused = level === 4;
       const weighted = level >= 5;
-      const handY = deficit ? 121 : 130;
+      const handY = deficit ? 123 : 132;
 
-      if (!elevated) {
+      const renderClosePush = (tx: number, bottom: boolean) => {
+        const ankle: Pt = elevated ? [46, 90] : [42, 130];
+        const knee: Pt = elevated
+          ? bottom
+            ? [73, 98]
+            : [73, 87]
+          : bottom
+          ? [70, 125]
+          : [70, 116];
+        const hip: Pt = elevated
+          ? bottom
+            ? [92, 104]
+            : [90, 85]
+          : bottom
+          ? [88, 122]
+          : [88, 107];
+        const shoulder: Pt = elevated
+          ? bottom
+            ? [126, 114]
+            : [126, 82]
+          : bottom
+          ? [126, 115]
+          : [126, 86];
+        const hand: Pt = [128, handY];
+        // Elbows tucked straight back toward hips
+        const elbow: Pt = bottom ? [102, 110] : [126, 109];
+        const headPt: Pt = [shoulder[0] + 15, shoulder[1] - 3];
+
         return (
-          <g>
-            {/* Dashed bottom position */}
-            <line
-              x1="58"
-              y1="126"
-              x2="188"
-              y2="112"
-              stroke="var(--text-muted)"
-              strokeWidth="2.5"
-              strokeDasharray="4 4"
-              opacity="0.45"
-              strokeLinecap="round"
-            />
-            {/* Horizontal plank */}
-            <line
-              x1="58"
-              y1="126"
-              x2="186"
-              y2="86"
-              stroke="var(--text)"
-              strokeWidth="4.5"
-              strokeLinecap="round"
-            />
-            {/* Tucked elbow triceps push-up arm path */}
-            <polyline
-              points="182,88 164,108 184,130"
-              fill="none"
-              stroke="var(--text)"
-              strokeWidth="3.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <circle cx="201" cy="79" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-            <path
-              d="M 224 76 L 224 118"
-              fill="none"
-              stroke="var(--session-b)"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              markerStart={`url(#arrow-b-${uid})`}
-              markerEnd={`url(#arrow-b-${uid})`}
-            />
-            <text x="150" y="64" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
-              ELBOWS TUCKED
-            </text>
+          <g transform={`translate(${tx} 0)`}>
+            {elevated && <ChairProp x={22} y={92} w={36} />}
+            {deficit && (
+              <rect
+                x={120}
+                y={124}
+                width={16}
+                height={11.5}
+                rx={2.5}
+                fill="var(--surface-muted)"
+                stroke="var(--text-muted)"
+                strokeWidth={1.3}
+              />
+            )}
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={elevated ? [44, 92] : [39, 132]} far />
+            <Leg hip={hip} knee={knee} ankle={ankle} footPt={elevated ? [44, 92] : [39, 132]} />
+            <Arm shoulder={shoulder} elbow={[elbow[0] - 4, elbow[1]]} hand={[hand[0] - 4, hand[1]]} far />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={6.5} shoulderW={10} />
+            {weighted && (
+              <BackpackProp x={(hip[0] + shoulder[0]) / 2 - 2} y={(hip[1] + shoulder[1]) / 2 - 7} rotate={bottom ? 24 : -4} />
+            )}
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            {bottom && <MuscleAccent p1={shoulder} p2={elbow} color={accentColor} width={7} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            {bottom && (
+              <>
+                <path
+                  d="M 149 82 L 149 114"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="116" y="68" fontSize="8" fill={paused ? 'var(--amber)' : accentColor} textAnchor="middle" fontWeight="700">
+                  {paused ? '2s · TUCKED' : 'ELBOWS TUCKED'}
+                </text>
+              </>
+            )}
           </g>
         );
-      }
+      };
 
       return (
         <g>
-          {/* Chair elevation on left */}
-          <g stroke="var(--text-muted)" strokeWidth="2" fill="none">
-            <rect x="26" y="92" width="44" height="6" rx="2" fill="var(--border)" stroke="none" />
-            <line x1="31" y1="98" x2="31" y2="130" />
-            <line x1="65" y1="98" x2="65" y2="130" />
+          {renderClosePush(0, false)}
+          {renderClosePush(184, true)}
+        </g>
+      );
+    }
+
+    case 'rear-delt-flies': {
+      const renderFly = (tx: number, wide: boolean) => {
+        const hip: Pt = [60, 82];
+        const shoulder: Pt = [104, 56];
+        const headPt: Pt = [119, 50];
+        const knee: Pt = [64, 108];
+        const ankle: Pt = [64, 132];
+        const elbow: Pt = wide ? [122, 54] : [104, 80];
+        const hand: Pt = wide ? [142, 58] : [104, 104];
+
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            <GroundShadow cx={68} rx={16} />
+            <Leg hip={hip} knee={[knee[0] + 6, knee[1]]} ankle={[ankle[0] + 6, ankle[1]]} footDir={1} far />
+            <Arm shoulder={shoulder} elbow={[elbow[0] - 4, elbow[1] - 3]} hand={[hand[0] - 5, hand[1] - 3]} far />
+            <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} />
+            {wide && <MuscleAccent p1={[96, 58]} p2={[108, 55]} color={accentColor} width={8} />}
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0] + (wide ? 3 : 0)} y={hand[1] + (wide ? 0 : 2)} view={wide ? 'vertical' : 'side'} />
+            {wide && (
+              <>
+                <path
+                  d="M 114 102 A 36 36 0 0 0 142 70"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="128" y="34" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                  SWEEP WIDE
+                </text>
+              </>
+            )}
           </g>
-          {deficit && (
-            <g fill="var(--text-muted)">
-              <rect x="176" y="121" width="16" height="9" rx="2" />
-            </g>
-          )}
-          {/* Dashed bottom position */}
-          <line
-            x1="54"
-            y1="91"
-            x2="184"
-            y2="112"
-            stroke="var(--text-muted)"
-            strokeWidth="2.5"
-            strokeDasharray="4 4"
-            opacity="0.45"
-            strokeLinecap="round"
-          />
-          {/* Solid top plank */}
-          <line
-            x1="54"
-            y1="91"
-            x2="188"
-            y2="84"
-            stroke="var(--text)"
-            strokeWidth="4.5"
-            strokeLinecap="round"
-          />
-          {/* Tucked arm path */}
-          <polyline
-            points={`182,84 166,105 184,${handY}`}
-            fill="none"
-            stroke="var(--text)"
-            strokeWidth="3.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="204" cy="79" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {weighted && (
-            <rect x="128" y="72" width="34" height="12" rx="4" fill="var(--amber)" opacity="0.85" />
-          )}
-          <path
-            d="M 226 76 L 226 116"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerStart={`url(#arrow-b-${uid})`}
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          {paused && (
-            <text x="234" y="100" fontSize="9.5" fill="var(--amber)" fontWeight="700">
-              2s
-            </text>
-          )}
-          <text x="148" y="60" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
-            ELBOWS TUCKED
-          </text>
+        );
+      };
+      return (
+        <g>
+          {renderFly(0, false)}
+          {renderFly(184, true)}
         </g>
       );
     }
 
-    case 'half-kneeling-ohp': {
-      return (
-        <g>
-          {/* Rear knee down + front foot planted */}
-          <polyline points="104,126 128,126 128,96" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          <polyline points="128,96 156,98 156,128" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Upright torso */}
-          <line x1="128" y1="96" x2="128" y2="54" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="129" cy="40" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
+    case 'leaning-lateral-raise': {
+      const renderLean = (tx: number, raised: boolean) => {
+        const ankle: Pt = [52, 132];
+        const knee: Pt = [60, 108];
+        const hip: Pt = [72, 82];
+        const shoulder: Pt = [86, 46];
+        const headPt: Pt = [91, 32];
+        const postX = 36;
+        const elbow: Pt = raised ? [112, 46] : [89, 68];
+        const hand: Pt = raised ? [136, 46] : [90, 90];
 
-          {/* Dashed rack start */}
-          <polyline points="128,58 142,64 142,48" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="3 3" opacity="0.5" />
-          <g opacity="0.45">
-            <Dumbbell x={144} y={45} rotate={0} />
+        return (
+          <g transform={`translate(${tx} 0)`}>
+            {/* Doorframe / post */}
+            <line x1={postX} y1={24} x2={postX} y2={136} stroke="var(--text-muted)" strokeWidth={3} strokeLinecap="round" />
+            <GroundShadow cx={56} rx={14} />
+            <Leg hip={hip} knee={[knee[0] + 4, knee[1]]} ankle={[ankle[0] + 6, ankle[1]]} footDir={1} far />
+            <Arm shoulder={shoulder} elbow={[60, 50]} hand={[postX, 54]} far />
+            <Leg hip={hip} knee={knee} ankle={ankle} footDir={1} />
+            <TaperedTorso hip={hip} shoulder={shoulder} hipW={7} shoulderW={10.5} />
+            <Head x={headPt[0]} y={headPt[1]} r={6} neckTo={shoulder} />
+            {raised && <MuscleAccent p1={[86, 46]} p2={[96, 46]} color={accentColor} width={7} />}
+            <Arm shoulder={shoulder} elbow={elbow} hand={hand} />
+            <Nuobell x={hand[0] + (raised ? 3 : 0)} y={hand[1]} view={raised ? 'vertical' : 'side'} />
+            {raised && (
+              <>
+                <path
+                  d="M 102 88 A 38 38 0 0 0 136 58"
+                  fill="none"
+                  stroke={accentColor}
+                  strokeWidth={2.2}
+                  strokeLinecap="round"
+                  markerEnd={markerUrl}
+                />
+                <text x="132" y="96" fontSize="8" fill={accentColor} textAnchor="middle" fontWeight="700">
+                  LEAN &amp; SWEEP
+                </text>
+              </>
+            )}
           </g>
-
-          {/* Pressed overhead */}
-          <line x1="128" y1="58" x2="128" y2="20" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={128} y={16} rotate={0} />
-
-          {/* Press up arrow */}
-          <path
-            d="M 164 56 L 154 20"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="172" y="42" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
-            PRESS UP
-          </text>
-          <text x="90" y="114" fontSize="9" fill="var(--amber)" textAnchor="end" fontWeight="700">
-            GLUTE TIGHT
-          </text>
-        </g>
-      );
-    }
-
-    case 'dumbbell-rdls': {
+        );
+      };
       return (
         <g>
-          {/* Dashed upright start */}
-          <polyline points="146,128 146,84 146,42" fill="none" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.35" />
-
-          {/* Hinged stance */}
-          <polyline points="142,128 136,104 114,82" fill="none" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
-          {/* Hinged back */}
-          <line x1="114" y1="82" x2="176" y2="62" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="190" cy="58" r="7.5" fill="none" stroke="var(--text)" strokeWidth="3" />
-          {/* Arms sliding DBs along shins */}
-          <line x1="172" y1="64" x2="152" y2="108" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" />
-          <Dumbbell x={152} y={113} rotate={0} />
-
-          {/* Hips back arrow */}
-          <path
-            d="M 122 68 L 86 68"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="82" y="56" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
-            HIPS BACK
-          </text>
-        </g>
-      );
-    }
-
-    case 'hammer-curls': {
-      return (
-        <g>
-          {/* Legs + Torso */}
-          <line x1="118" y1="84" x2="114" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="118" y1="84" x2="126" y2="130" stroke="var(--text)" strokeWidth="4" strokeLinecap="round" />
-          <line x1="118" y1="84" x2="118" y2="40" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-          <circle cx="119" cy="26" r="8" fill="none" stroke="var(--text)" strokeWidth="3" />
-
-          {/* Upper arm pinned */}
-          <line x1="120" y1="45" x2="120" y2="78" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-
-          {/* Dashed bottom forearm with vertical neutral DB */}
-          <line x1="120" y1="78" x2="126" y2="112" stroke="var(--text-muted)" strokeWidth="2.5" strokeDasharray="4 4" opacity="0.45" />
-          <g opacity="0.45">
-            <Dumbbell x={127} y={116} rotate={90} />
-          </g>
-
-          {/* Curled forearm with neutral vertical DB */}
-          <line x1="120" y1="78" x2="152" y2="54" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-          <Dumbbell x={156} y={50} rotate={65} />
-
-          {/* Arc arrow */}
-          <path
-            d="M 148 112 A 40 40 0 0 0 170 62"
-            fill="none"
-            stroke="var(--session-b)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-            markerEnd={`url(#arrow-b-${uid})`}
-          />
-          <text x="180" y="96" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
-            NEUTRAL GRIP
-          </text>
-        </g>
-      );
-    }
-
-    case 'reverse-crunches': {
-      const dragonFlag = level >= 4;
-      const straight = level >= 2;
-      return (
-        <g>
-          {/* Table leg anchor on left */}
-          <rect x="38" y="42" width="38" height="7" rx="2" fill="var(--border)" />
-          <line x1="66" y1="49" x2="66" y2="130" stroke="var(--text-muted)" strokeWidth="3" />
-
-          {/* Hands gripping table leg overhead */}
-          <circle cx="92" cy="119" r="7" fill="none" stroke="var(--text)" strokeWidth="3" />
-          <polyline points="102,123 82,110 66,112" fill="none" stroke="var(--text)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
-
-          {dragonFlag ? (
-            <>
-              {/* Shoulders on floor, entire body lifted straight */}
-              <line x1="102" y1="125" x2="210" y2={level === 5 ? 60 : 72} stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-              {level === 4 && (
-                <polyline points="164,90 184,78 176,104" fill="none" stroke="var(--text)" strokeWidth="3.5" strokeLinecap="round" />
-              )}
-              <path
-                d="M 218 68 A 65 65 0 0 1 226 116"
-                fill="none"
-                stroke="var(--session-b)"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                markerEnd={`url(#arrow-b-${uid})`}
-              />
-              <text x="206" y="54" fontSize="9.5" fill="var(--session-b)" textAnchor="middle" fontWeight="700">
-                4-5s LOWER
-              </text>
-            </>
-          ) : (
-            <>
-              {/* Back flat on floor */}
-              <line x1="102" y1="125" x2="156" y2="125" stroke="var(--text)" strokeWidth="4.5" strokeLinecap="round" />
-              {/* Dashed start legs */}
-              <polyline
-                points={straight ? '156,125 224,112' : '156,125 198,98 220,118'}
-                fill="none"
-                stroke="var(--text-muted)"
-                strokeWidth="2.5"
-                strokeDasharray="4 4"
-                opacity="0.45"
-              />
-              {/* Tailbone curled up toward ribs */}
-              <path
-                d={straight ? 'M 148 124 Q 160 112 152 54' : 'M 148 124 Q 162 108 136 84 L 154 74'}
-                fill="none"
-                stroke="var(--text)"
-                strokeWidth="4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
-              {/* Curl arrow */}
-              <path
-                d="M 206 94 A 52 52 0 0 0 156 48"
-                fill="none"
-                stroke="var(--session-b)"
-                strokeWidth="2.5"
-                strokeLinecap="round"
-                markerEnd={`url(#arrow-b-${uid})`}
-              />
-              <text x="206" y="64" fontSize="9.5" fill="var(--session-b)" fontWeight="700">
-                {level === 3 ? '4s SLOW LOWER' : 'CURL TAILBONE'}
-              </text>
-            </>
-          )}
+          {renderLean(0, false)}
+          {renderLean(184, true)}
         </g>
       );
     }
