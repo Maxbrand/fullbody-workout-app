@@ -1,14 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
-  AlertCircle,
   AlertTriangle,
   ArrowRight,
   Award,
   Check,
   ChevronDown,
   Clock,
-  Copy,
   HelpCircle,
   Play,
   Trash2,
@@ -53,10 +51,15 @@ import {
   isPlannedEntry,
   resolveExerciseAtLevel,
 } from '../utils/progression';
-import { entriesToTSV } from '../utils/sheetsSync';
+import {
+  getExerciseMuscleBreakdown,
+  getMuscleLabel,
+  MuscleId,
+} from '../utils/muscleMap';
 import { CarryTimer } from './CarryTimer';
 import { ExerciseIllustration } from './ExerciseIllustration';
 import { ModalDialog } from './ModalDialog';
+import { MuscleMapSvg } from './MuscleMapSvg';
 
 interface WorkoutViewProps {
   entries: WorkoutLogEntry[];
@@ -167,7 +170,6 @@ export function WorkoutView({
   const [infoExercise, setInfoExercise] = useState<ExerciseDefinition | null>(null);
   const [showFinishDialog, setShowFinishDialog] = useState(false);
   const [showDiscardDialog, setShowDiscardDialog] = useState(false);
-  const [syncToHealth, setSyncToHealth] = useState(true);
 
   useEffect(() => {
     setManualSessionOverride(null);
@@ -670,10 +672,37 @@ export function WorkoutView({
   };
 
   const previewEntries = handleBuildSaveEntries();
-  const previewVolume = previewEntries.reduce((sum, e) => {
-    const reps = e.sets.reduce<number>((s, v) => s + (v ?? 0), 0);
-    return sum + reps * e.weightKg;
-  }, 0);
+
+  const finalizeAndSaveWorkout = () => {
+    if (previewEntries.length === 0) {
+      onShowToast('Log at least one set before finishing.');
+      return;
+    }
+    const healthPayload = {
+      sessionName: activeSession.name,
+      startedAt: activeDraft.startedAt,
+      endedAt: Date.now(),
+      entries: previewEntries,
+      expressMode: activeDraft.expressMode,
+    };
+    onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
+    setShowFinishDialog(false);
+    if (healthConfigured && onSyncWorkoutToHealth) {
+      void onSyncWorkoutToHealth(healthPayload);
+    }
+  };
+
+  const handleRequestFinish = () => {
+    if (previewEntries.length === 0) {
+      onShowToast('Log at least one set before finishing.');
+      return;
+    }
+    if (completedSetsCount >= totalSetsCount) {
+      finalizeAndSaveWorkout();
+      return;
+    }
+    setShowFinishDialog(true);
+  };
 
   return (
     <div className="stack-gap">
@@ -706,7 +735,7 @@ export function WorkoutView({
             className={`btn btn-primary btn-sm ${
               activeDraft.sessionId === 'B' ? 'is-session-b' : ''
             }`}
-            onClick={() => setShowFinishDialog(true)}
+            onClick={handleRequestFinish}
           >
             <Check size={14} />
             <span>Finish</span>
@@ -1342,7 +1371,7 @@ export function WorkoutView({
             className={`btn btn-primary btn-lg btn-full ${
               activeDraft.sessionId === 'B' ? 'is-session-b' : ''
             }`}
-            onClick={() => setShowFinishDialog(true)}
+            onClick={handleRequestFinish}
           >
             <Check size={17} />
             <span>Finish &amp; Save {activeSession.name}</span>
@@ -1350,12 +1379,13 @@ export function WorkoutView({
         )}
       </div>
 
-      {/* Finish Session Summary Dialog */}
+      {/* Early-Finish Confirmation Dialog (only shown when sets remain unchecked) */}
       <ModalDialog
         open={showFinishDialog}
         onClose={() => setShowFinishDialog(false)}
-        title={`Finish ${activeSession.name}`}
-        subtitle={`${activeDraft.date} · ${formatElapsed(elapsedSeconds)}`}
+        title={`Finish ${activeSession.name} early?`}
+        subtitle={`${completedSetsCount} of ${totalSetsCount} sets completed · ${formatElapsed(elapsedSeconds)}`}
+        maxWidth="sm"
         footer={
           <>
             <button
@@ -1367,114 +1397,19 @@ export function WorkoutView({
             </button>
             <button
               type="button"
-              className="btn btn-secondary"
-              disabled={previewEntries.length === 0}
-              onClick={async () => {
-                const tsv = entriesToTSV(previewEntries, settings.decimalFormat);
-                const healthPayload = {
-                  sessionName: activeSession.name,
-                  startedAt: activeDraft.startedAt,
-                  endedAt: Date.now(),
-                  entries: previewEntries,
-                  expressMode: activeDraft.expressMode,
-                };
-                try {
-                  await navigator.clipboard.writeText(tsv);
-                  onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
-                  setShowFinishDialog(false);
-                  onShowToast('Saved & copied TSV for Google Sheets!');
-                } catch {
-                  onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
-                  setShowFinishDialog(false);
-                }
-                if (healthConfigured && syncToHealth && onSyncWorkoutToHealth) {
-                  void onSyncWorkoutToHealth(healthPayload);
-                }
-              }}
-            >
-              <Copy size={15} />
-              <span>Save &amp; Copy TSV</span>
-            </button>
-            <button
-              type="button"
               className={`btn btn-primary ${activeDraft.sessionId === 'B' ? 'is-session-b' : ''}`}
               disabled={previewEntries.length === 0}
-              onClick={() => {
-                const healthPayload = {
-                  sessionName: activeSession.name,
-                  startedAt: activeDraft.startedAt,
-                  endedAt: Date.now(),
-                  entries: previewEntries,
-                  expressMode: activeDraft.expressMode,
-                };
-                onCompleteWorkout(previewEntries, activeDraft.resumedPlannedDate);
-                setShowFinishDialog(false);
-                if (healthConfigured && syncToHealth && onSyncWorkoutToHealth) {
-                  void onSyncWorkoutToHealth(healthPayload);
-                }
-              }}
+              onClick={finalizeAndSaveWorkout}
             >
               <Check size={15} />
-              <span>Save</span>
+              <span>Finish &amp; Save</span>
             </button>
           </>
         }
       >
-        {previewEntries.length === 0 ? (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: 'var(--amber)' }}>
-            <AlertCircle size={18} />
-            <span>Log at least one set before saving.</span>
-          </div>
-        ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="compact-stat-strip">
-              <div>
-                <span className="kpi-label">Exercises</span>
-                <strong className="tabular-nums">{previewEntries.length}</strong>
-              </div>
-              <div>
-                <span className="kpi-label">Sets</span>
-                <strong className="tabular-nums">{completedSetsCount}</strong>
-              </div>
-              <div>
-                <span className="kpi-label">Volume</span>
-                <strong className="tabular-nums">{Math.round(previewVolume)} kg</strong>
-              </div>
-            </div>
-
-            <div className="clean-list">
-              {previewEntries.map((entry) => {
-                const reps = entry.sets.filter((v): v is number => v !== null).join('/');
-                return (
-                  <div key={entry.id} className="clean-list-row is-static">
-                    <span className="clean-list-title">
-                      {entry.exercise}
-                      {entry.grip === 'palms-toward' ? ' (palms toward you)' : ''}
-                    </span>
-                    <span className="clean-list-meta tabular-nums">
-                      {reps} ·{' '}
-                      {entry.weightKg > 0
-                        ? `${formatWeight(entry.weightKg, settings.decimalFormat)} kg`
-                        : 'BW'}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-
-            {healthConfigured && (
-              <label className="inline-switch">
-                <input
-                  type="checkbox"
-                  className="switch-input"
-                  checked={syncToHealth}
-                  onChange={(e) => setSyncToHealth(e.target.checked)}
-                />
-                <span>Also log workout to Google Health</span>
-              </label>
-            )}
-          </div>
-        )}
+        <p style={{ margin: 0, fontSize: 13.5, color: 'var(--text-muted)', lineHeight: 1.5 }}>
+          You still have unchecked sets. Save your logged sets now{healthConfigured ? ' and sync to Google Health' : ''}?
+        </p>
       </ModalDialog>
 
       {/* Discard Workout Confirmation Dialog */}
@@ -1580,6 +1515,42 @@ function ExerciseInfoDialog({
         <>
           <ExerciseIllustration exerciseId={resolved.id} level={resolved.currentLevel} />
           <p style={{ margin: 0, fontSize: 14, lineHeight: 1.55 }}>{resolved.cue}</p>
+
+          {(() => {
+            const breakdown = getExerciseMuscleBreakdown(resolved.id, resolved.currentLevel);
+            const intensities: Partial<Record<MuscleId, number>> = {};
+            for (const m of breakdown.primary) intensities[m] = 0.94;
+            for (const m of breakdown.secondary) intensities[m] = 0.36;
+            const accent = resolved.session === 'B' ? 'b' : 'a';
+            return (
+              <div className="exercise-muscles-card">
+                <MuscleMapSvg compact accent={accent} intensities={intensities} />
+                <div className="exercise-muscles-meta">
+                  <div style={{ fontSize: 11.5, fontWeight: 700, letterSpacing: '0.03em', color: 'var(--text-muted)' }}>
+                    TARGET MUSCLES
+                  </div>
+                  {breakdown.primary.length > 0 && (
+                    <div className="exercise-muscle-line">
+                      <span className={`muscle-chip-dot is-t3 ${accent === 'b' ? 'is-b' : ''}`} />
+                      <span>
+                        <strong>Primary:</strong>{' '}
+                        {breakdown.primary.map(getMuscleLabel).join(', ')}
+                      </span>
+                    </div>
+                  )}
+                  {breakdown.secondary.length > 0 && (
+                    <div className="exercise-muscle-line">
+                      <span className={`muscle-chip-dot is-t1 ${accent === 'b' ? 'is-b' : ''}`} />
+                      <span>
+                        <strong>Secondary:</strong>{' '}
+                        {breakdown.secondary.map(getMuscleLabel).join(', ')}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
 
           {progression && (
             <div

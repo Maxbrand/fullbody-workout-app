@@ -24,7 +24,15 @@ import {
   isPlannedEntry,
 } from '../utils/progression';
 import { entriesToCSV, entriesToTSV, parseSheetText } from '../utils/sheetsSync';
+import {
+  computeRecentMuscleVolume,
+  getVolumeTier,
+  MUSCLE_METADATA,
+  MuscleId,
+  tierToIntensity,
+} from '../utils/muscleMap';
 import { ModalDialog } from './ModalDialog';
+import { MuscleMapSvg } from './MuscleMapSvg';
 
 interface HistoryViewProps {
   entries: WorkoutLogEntry[];
@@ -73,8 +81,30 @@ export function HistoryView({
   const [editingEntry, setEditingEntry] = useState<WorkoutLogEntry | null>(null);
   const [deletingEntry, setDeletingEntry] = useState<WorkoutLogEntry | null>(null);
   const [pasteInput, setPasteInput] = useState('');
+  const [selectedMuscle, setSelectedMuscle] = useState<MuscleId | null>(null);
 
   const kpis = useMemo(() => computeKPIs(entries), [entries]);
+  const weeklyMuscles = useMemo(() => computeRecentMuscleVolume(entries, 7), [entries]);
+  const muscleIntensities = useMemo(() => {
+    const out: Partial<Record<MuscleId, number>> = {};
+    for (const m of MUSCLE_METADATA) {
+      out[m.id] = tierToIntensity(getVolumeTier(weeklyMuscles.setsByMuscle[m.id]));
+    }
+    return out;
+  }, [weeklyMuscles]);
+  const activeMuscleId = useMemo<MuscleId>(() => {
+    if (selectedMuscle) return selectedMuscle;
+    let best: MuscleId = 'chest';
+    let bestVal = -1;
+    for (const m of MUSCLE_METADATA) {
+      const val = weeklyMuscles.setsByMuscle[m.id];
+      if (val > bestVal) {
+        bestVal = val;
+        best = m.id;
+      }
+    }
+    return best;
+  }, [selectedMuscle, weeklyMuscles]);
   const progressions = useMemo(
     () =>
       ALL_UNIQUE_EXERCISES.map((ex) =>
@@ -198,6 +228,107 @@ export function HistoryView({
             <strong className="kpi-value-sm tabular-nums">
               {kpis.totalVolumeKg.toLocaleString('de-DE')} kg
             </strong>
+          </div>
+        </div>
+      </section>
+
+      {/* Weekly 7-Day Muscle Volume Heat Map */}
+      <section className="card stack-gap-sm">
+        <div className="section-header" style={{ alignItems: 'center' }}>
+          <div>
+            <h3 className="section-title" style={{ fontSize: 16 }}>
+              Muscles Trained
+            </h3>
+            <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+              {weeklyMuscles.sessionsCount > 0
+                ? `Last 7 days · ${weeklyMuscles.sessionsCount} session${
+                    weeklyMuscles.sessionsCount === 1 ? '' : 's'
+                  }`
+                : 'Complete a session to track 7-day volume'}
+            </span>
+          </div>
+
+          <div className="muscle-legend" aria-label="Weekly set intensity legend">
+            <span>
+              <i className="muscle-legend-dot is-t0" />0
+            </span>
+            <span>
+              <i className="muscle-legend-dot is-t1" />1–2
+            </span>
+            <span>
+              <i className="muscle-legend-dot is-t2" />3–5
+            </span>
+            <span>
+              <i className="muscle-legend-dot is-t3" />6+ sets
+            </span>
+          </div>
+        </div>
+
+        <div className="muscle-map-layout">
+          <div className="muscle-map-panel">
+            <MuscleMapSvg
+              intensities={muscleIntensities}
+              activeMuscle={activeMuscleId}
+              onSelectMuscle={setSelectedMuscle}
+            />
+          </div>
+
+          <div className="stack-gap-sm" style={{ minWidth: 0 }}>
+            <div className="muscle-chip-grid">
+              {MUSCLE_METADATA.map((m) => {
+                const setsVal = weeklyMuscles.setsByMuscle[m.id];
+                const tier = getVolumeTier(setsVal);
+                const isSelected = m.id === activeMuscleId;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    className={`muscle-chip ${isSelected ? 'is-selected' : ''} ${
+                      tier === 0 ? 'is-zero' : ''
+                    }`}
+                    onClick={() => setSelectedMuscle(m.id)}
+                  >
+                    <span className="muscle-chip-left">
+                      <span
+                        className={`muscle-chip-dot is-t${tier}`}
+                        aria-hidden="true"
+                      />
+                      <span className="muscle-chip-name">{m.shortLabel}</span>
+                    </span>
+                    <span className="muscle-chip-sets tabular-nums">
+                      {setsVal > 0 ? formatDecimal(setsVal, settings.decimalFormat) : '0'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="muscle-detail-bar">
+              {(() => {
+                const activeMeta = MUSCLE_METADATA.find((m) => m.id === activeMuscleId);
+                const hits = weeklyMuscles.sourcesByMuscle[activeMuscleId] ?? [];
+                if (hits.length === 0) {
+                  return (
+                    <span>
+                      <strong>{activeMeta?.label}:</strong> No sets logged in the last 7 days.
+                    </span>
+                  );
+                }
+                return (
+                  <span>
+                    <strong>{activeMeta?.label}:</strong>{' '}
+                    {hits
+                      .map(
+                        (h) =>
+                          `${h.exercise} (${formatDecimal(h.sets, settings.decimalFormat)} ${
+                            h.role
+                          })`,
+                      )
+                      .join(' · ')}
+                  </span>
+                );
+              })()}
+            </div>
           </div>
         </div>
       </section>

@@ -1660,6 +1660,195 @@ dialog.app-dialog::backdrop {
   text-align: center;
 }
 
+/* Anatomical Muscle Map & Weekly Volume Heat Map */
+.muscle-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.muscle-legend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.muscle-legend-dot,
+.muscle-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  display: inline-block;
+  flex-shrink: 0;
+  background: var(--session-a);
+}
+
+.muscle-chip-dot.is-b {
+  background: var(--session-b);
+}
+
+.muscle-legend-dot.is-t0,
+.muscle-chip-dot.is-t0 {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+}
+
+.muscle-legend-dot.is-t1,
+.muscle-chip-dot.is-t1 {
+  opacity: 0.34;
+}
+
+.muscle-legend-dot.is-t2,
+.muscle-chip-dot.is-t2 {
+  opacity: 0.64;
+}
+
+.muscle-legend-dot.is-t3,
+.muscle-chip-dot.is-t3 {
+  opacity: 0.96;
+}
+
+.muscle-map-layout {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  align-items: center;
+}
+
+@media (min-width: 560px) {
+  .muscle-map-layout {
+    grid-template-columns: 224px 1fr;
+  }
+}
+
+.muscle-map-panel {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-elevated);
+  padding: 10px 8px;
+  display: flex;
+  justify-content: center;
+}
+
+.muscle-map-svg {
+  display: block;
+  width: 100%;
+  max-width: 220px;
+  height: auto;
+}
+
+.muscle-map-svg.is-compact {
+  max-width: 156px;
+  flex-shrink: 0;
+}
+
+.muscle-svg-group.is-interactive {
+  cursor: pointer;
+  transition: fill-opacity 140ms ease;
+}
+
+.muscle-chip-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.muscle-chip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  text-align: left;
+  min-width: 0;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.muscle-chip.is-zero {
+  opacity: 0.62;
+}
+
+.muscle-chip.is-selected {
+  border-color: var(--session-a);
+  background: var(--surface);
+}
+
+.muscle-chip-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.muscle-chip-name {
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.muscle-chip-sets {
+  font-weight: 700;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.muscle-detail-bar {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-elevated);
+  padding: 8px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.muscle-detail-bar strong {
+  color: var(--text);
+}
+
+.exercise-muscles-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-elevated);
+  border: 1px solid var(--border);
+}
+
+.exercise-muscles-meta {
+  flex: 1;
+  min-width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.exercise-muscle-line {
+  display: flex;
+  align-items: baseline;
+  gap: 7px;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.exercise-muscle-line strong {
+  color: var(--text);
+}
+
 .guide-ex-details {
   margin-top: 6px;
 }
